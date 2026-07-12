@@ -76,6 +76,8 @@ module tb_m32_core_smoke;
     integer trap_pending;
     integer trap_cycle;
     integer timer_irq_cycle;
+    integer itcm_legacy_req_count;
+    integer itcm_path_retire_index;
     reg [1023:0] hex_path;
     reg [1023:0] data_hex_path;
     reg [1023:0] test_name;
@@ -93,6 +95,7 @@ module tb_m32_core_smoke;
         .external_irq(1'b0),
         .debug_req(1'b0),
         .dmem_is_local(1'b1),
+        .dmem_is_dtcm(dmem_addr[31:16] == 16'h8002),
         .debug_mode(core_debug_mode),
         .imem_addr(imem_addr),
         .imem_valid(imem_valid),
@@ -112,6 +115,7 @@ module tb_m32_core_smoke;
         .dmem_resp_ready(dmem_resp_ready),
         .dmem_resp_valid(dmem_resp_valid),
         .dmem_rdata(dmem_rdata),
+        .dmem_local_rdata(dmem_rdata),
         .dmem_resp_err(dmem_resp_err),
         .trap(trap),
         .trap_pc(trap_pc),
@@ -183,6 +187,8 @@ module tb_m32_core_smoke;
         pass_cycle = 0;
         trap_pending = 0;
         trap_cycle = 0;
+        itcm_legacy_req_count = 0;
+        itcm_path_retire_index = 0;
         expect_trap_cause = -1;
         if (!$value$plusargs("expect_trap_cause=%d", expect_trap_cause)) begin
             expect_trap_cause = -1;
@@ -225,6 +231,29 @@ module tb_m32_core_smoke;
         if (rst_n) begin
             cycle <= cycle + 1;
 
+            if ((test_name == "core_itcm_dside_legacy") && dmem_valid &&
+                (dmem_addr[31:16] == 16'h8001)) begin
+                if (dut.ex_local_mem_overlap) begin
+                    $display("FAIL: ITCM D-side request entered WB-overlap path");
+                    $fatal(1);
+                end
+                itcm_legacy_req_count <= itcm_legacy_req_count + 1;
+            end
+
+            if ((test_name == "core_itcm_dside_legacy") && retire_valid && retire_mem_valid &&
+                (retire_mem_addr != MAGIC_ADDR)) begin
+                case (itcm_path_retire_index)
+                    0: if (retire_mem_addr != 32'h8002_0000 || !retire_mem_we) $fatal(1, "DTCM-before store retire order");
+                    1: if (retire_mem_addr != 32'h8002_0000 || retire_mem_we) $fatal(1, "DTCM-before load retire order");
+                    2: if (retire_mem_addr != 32'h8001_1000 || !retire_mem_we) $fatal(1, "ITCM store retire order");
+                    3: if (retire_mem_addr != 32'h8001_1000 || retire_mem_we) $fatal(1, "ITCM load retire order");
+                    4: if (retire_mem_addr != 32'h8002_0004 || !retire_mem_we) $fatal(1, "DTCM-after store retire order");
+                    5: if (retire_mem_addr != 32'h8002_0004 || retire_mem_we) $fatal(1, "DTCM-after load retire order");
+                    default: $fatal(1, "unexpected memory retirement in ITCM legacy test");
+                endcase
+                itcm_path_retire_index <= itcm_path_retire_index + 1;
+            end
+
             if (retire_valid && !core_debug_mode && (retire_trace_fd != 0)) begin
                 $fwrite(retire_trace_fd,
                         "pc=%08x instr=%08x wb=%0d rd=%0d wbdata=%08x mem=%0d mem_we=%0d mem_addr=%08x mem_wdata=%08x mem_wstrb=%01x trap=%0d cause=%08x\n",
@@ -236,6 +265,12 @@ module tb_m32_core_smoke;
 
             if ((pass_pending != 0) && retire_valid && retire_mem_valid &&
                 retire_mem_we && (retire_mem_addr == MAGIC_ADDR)) begin
+                if ((test_name == "core_itcm_dside_legacy") &&
+                    ((itcm_legacy_req_count != 2) || (itcm_path_retire_index != 6))) begin
+                    $display("FAIL: ITCM legacy coverage requests=%0d retires=%0d",
+                             itcm_legacy_req_count, itcm_path_retire_index);
+                    $fatal(1);
+                end
                 $display("PASS: %0s completed in %0d cycles", test_name, pass_cycle);
                 close_retire_trace();
                 $finish;

@@ -32,18 +32,21 @@ if {[llength $jtag_tck_nets] > 0} {
 } else {
     puts "WARNING: jtag_tck_IBUF net not found; TCK CLOCK_DEDICATED_ROUTE override not applied."
 }
-opt_design
+# Non-project-mode equivalent of the Performance_Explore implementation
+# strategy: explore logic optimization, timing-focused placement, aggressive
+# physical optimization, and aggressive routing before post-route recovery.
+opt_design -directive Explore
 place_design -directive ExtraTimingOpt
-phys_opt_design -directive AggressiveExplore
-route_design -directive Explore
-phys_opt_design -directive AggressiveExplore
+phys_opt_design -directive Explore
+route_design -directive AggressiveExplore
+phys_opt_design -directive Explore
 # The 50 MHz closure margin is a few tens of ps and route-dominated; when a
 # build lands slightly negative, additional post-route phys_opt passes usually
 # recover it. Iterate until setup WNS is non-negative (bounded).
 set wns [get_property SLACK [get_timing_paths -max_paths 1 -nworst 1 -setup]]
 for {set pass 0} {$wns < 0 && $pass < 3} {incr pass} {
     puts "INFO: setup WNS=$wns after pass $pass; running phys_opt recovery"
-    phys_opt_design -directive AggressiveExplore
+    phys_opt_design -directive Explore
     set wns [get_property SLACK [get_timing_paths -max_paths 1 -nworst 1 -setup]]
 }
 puts "INFO: final setup WNS=$wns"

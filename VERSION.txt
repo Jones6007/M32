@@ -1,5 +1,5 @@
 M32 SoC delivery
-version:  20260712-g1510183
-git:      1510183eb49b7276dfc02a161f649f8cec75c65c
-date:     2026-07-12T05:43:56Z
+version:  20260713-g7958d19
+git:      7958d1941faf152e0272c55289bc248e8ccf24ac
+date:     2026-07-12T23:24:44Z
 license:  Apache-2.0 (see LICENSE, NOTICE)

@@ -78,12 +78,12 @@ including benchmarks (CoreMark, Dhrystone) and demo applications.</p>
 <table>
 <tr><th>Item</th><th>Value</th></tr>
 <tr><td>ISA</td><td>RV32IM_Zicsr_Zifencei + Zca/Zcb/Zcmp/Zcmt (Zce); <code>misa=0x4000_1104</code>, machine mode only, <code>mhartid=0</code>, <code>wfi</code> executes as NOP</td></tr>
-<tr><td>Pipeline</td><td>3-stage single issue; single-cycle multiplier; radix-4 multi-cycle divider; Zcmp push/pop and Zcmt table-jump sequencer FSMs</td></tr>
+<tr><td>Pipeline</td><td>3-stage single issue; aligned DTCM loads/stores overlap into WB for 1-cycle throughput with load-use forwarding, while ITCM/debug D-side and AXI accesses use the stall path; single-cycle multiplier; radix-4 multi-cycle divider; Zcmp push/pop and Zcmt table-jump sequencer FSMs</td></tr>
 <tr><td>Branch prediction</td><td>64-entry direct-mapped BTB with 2-bit counters, predicted-target prefetch into the fetch buffer; mispredict resolved at ID-EX</td></tr>
 <tr><td>Debug</td><td>RISC-V External Debug v0.13.2: JTAG DTM (Digilent HS2 on PMOD), abstract GPR/CSR access, system bus access (SBA), 2 hardware trigger units, debug ROM at <code>0x0000_0800</code></td></tr>
 <tr><td>Memories</td><td>8&nbsp;KiB boot ROM, 16&nbsp;KiB ITCM, 16&nbsp;KiB DTCM (1-cycle), 256&nbsp;KiB AXI BRAM, 16&nbsp;MiB SPI-NOR XIP window</td></tr>
 <tr><td>Peripherals</td><td>16550A UART, GPIO, CLINT, PLIC (32 sources), SPI flash controller with x1/x2/x4 XIP</td></tr>
-<tr><td>Performance</td><td>CoreMark/MHz = 2.188 (TCM-resident, measured on PYNQ-Z2 @ 50&nbsp;MHz, CPI 1.577)</td></tr>
+<tr><td>Performance</td><td>CoreMark/MHz = 2.570 (TCM-resident, measured and validated on PYNQ-Z2 @ 50&nbsp;MHz, <code>-O2</code>, 3000 iterations, CPI 1.342, 128.5 iters/s)</td></tr>
 <tr><td>Verification</td><td>Icarus + Verilator regression, riscv-arch-test, Spike lock-step retire comparison, on-board validation</td></tr>
 </table>
 
@@ -530,15 +530,15 @@ entire CRC flash boot path is regression-covered
 (<code>make -C soc test-crc-boot-verilator</code>).</p>
 
 <h2>13. Benchmarks and performance</h2>
-<p>CoreMark was measured in three memory layouts (all 3000 iterations,
-validated, 50&nbsp;MHz, same instruction count per iteration). The
+<p>CoreMark was measured and validated on board in three memory layouts (all
+<code>-O2</code>, 3000 iterations, 50&nbsp;MHz, same instruction count per iteration). The
 corresponding flash-image targets are
 <code>fpga-coremark-tcm-flash-image</code>,
 <code>fpga-coremark-itcm-bram-flash-image</code> and
 <code>fpga-coremark-flash-image</code>.</p>
 <table>
 <tr><th>Layout</th><th><code>.text</code></th><th>data / stack</th><th>Board CPI</th><th>CoreMark/MHz</th><th>iters/s</th><th>Simulator CPI</th></tr>
-<tr><td><b>TCM</b></td><td>ITCM</td><td>DTCM</td><td><b>1.577</b></td><td><b>2.188</b></td><td>109.4</td><td>1.577</td></tr>
+<tr><td><b>TCM</b></td><td>ITCM</td><td>DTCM</td><td><b>1.342</b></td><td><b>2.570</b></td><td>128.5</td><td>1.342</td></tr>
 <tr><td><b>Mixed</b></td><td>ITCM</td><td>BRAM</td><td>1.913</td><td>1.803</td><td>90.2</td><td>1.865</td></tr>
 <tr><td><b>BRAM</b></td><td>BRAM</td><td>BRAM</td><td>2.224</td><td>1.552</td><td>77.6</td><td>2.176</td></tr>
 </table>

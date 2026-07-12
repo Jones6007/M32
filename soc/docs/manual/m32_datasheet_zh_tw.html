@@ -38,10 +38,10 @@
 <h2 style="margin-top:0">特色</h2>
 <ul>
   <li>RV32IM + Zicsr + Zifencei + <b>Zce</b>(Zca/Zcb/Zcmp/Zcmt 程式碼壓縮擴充);<code>misa=0x4000_1104</code>,機器模式,單 hart(<code>mhartid=0</code>)</li>
-  <li>3 級管線(IF / ID-EX / WB-commit),單發射;單週期乘法器(DSP48),radix-4 多週期除法器</li>
+  <li>3 級管線(IF / ID-EX / WB-commit),單發射;對齊的 DTCM load/store 可重疊進入 WB,以 load-use forwarding 達到每週期 1 筆吞吐量;ITCM/除錯記憶體的 D-side 與 AXI 存取則使用 stall path;單週期乘法器(DSP48),radix-4 多週期除法器</li>
   <li>分支預測:64 項直接映射 BTB、2 位元計數器、預測目標預取——誤預測於 ID-EX 解決</li>
   <li>以字組為粒度的指令預取緩衝區,支援分支目標重導向提示</li>
-  <li><b>2.188 CoreMark/MHz</b>(TCM 常駐,板上實測)</li>
+  <li><b>2.570 CoreMark/MHz</b>(TCM 常駐,於 PYNQ-Z2 50 MHz、<code>-O2</code>、3000 次迭代板上實測並驗證;CPI 1.342,128.5 iters/s)</li>
   <li>兩層 AXI4-Lite 匯流排:主控端仲裁(LSU ⊕ 除錯 SBA)+ 位址解碼,ROM/BRAM 位於第一跳;ROM/BRAM/XIP 前各有 I-side 專用讀取仲裁器</li>
   <li>記憶體:8 KiB 開機 ROM、16 KiB ITCM + 16 KiB DTCM(1 週期)、256 KiB BRAM(64 KiB 解碼窗)、16 MiB SPI-NOR XIP(可執行)</li>
   <li>周邊:16550A UART、GPIO、CLINT、PLIC(32 來源)、SPI-NOR 控制器(x1/x2/x4 XIP,循序 stream-hit)</li>
@@ -85,10 +85,10 @@
 <tr><td>計數器</td><td>64 位元 <code>mcycle</code> / <code>minstret</code>;CLINT <code>mtime</code> 以核心時脈計數</td></tr>
 </table>
 
-<h2>效能(PYNQ-Z2 @ 50 MHz,CoreMark 1.0,3000 次迭代,已驗證)</h2>
+<h2>效能(PYNQ-Z2 @ 50 MHz,CoreMark 1.0,-O2,3000 次迭代,已於板上驗證)</h2>
 <table>
 <tr><th>配置</th><th><code>.text</code></th><th>資料 / 堆疊</th><th>CPI</th><th>CoreMark/MHz</th><th>iters/s</th></tr>
-<tr><td>TCM</td><td>ITCM</td><td>DTCM</td><td><b>1.577</b></td><td><b>2.188</b></td><td>109.4</td></tr>
+<tr><td>TCM</td><td>ITCM</td><td>DTCM</td><td><b>1.342</b></td><td><b>2.570</b></td><td>128.5</td></tr>
 <tr><td>混合</td><td>ITCM</td><td>BRAM</td><td>1.913</td><td>1.803</td><td>90.2</td></tr>
 <tr><td>BRAM</td><td>BRAM</td><td>BRAM</td><td>2.224</td><td>1.552</td><td>77.6</td></tr>
 </table>

@@ -91,6 +91,7 @@ module tb_m32_core_debug_drain;
         .external_irq(1'b0),
         .debug_req(debug_req),
         .dmem_is_local(1'b1),
+        .dmem_is_dtcm(1'b1),
         .debug_mode(debug_mode),
         .imem_addr(imem_addr),
         .imem_valid(imem_valid),
@@ -110,6 +111,7 @@ module tb_m32_core_debug_drain;
         .dmem_resp_ready(dmem_resp_ready),
         .dmem_resp_valid(dmem_resp_valid),
         .dmem_rdata(dmem_rdata),
+        .dmem_local_rdata(dmem_rdata),
         .dmem_resp_err(dmem_resp_err),
         .trap(trap),
         .trap_pc(trap_pc),
@@ -190,13 +192,18 @@ module tb_m32_core_debug_drain;
                    loads_retired, dut.if_pc_q);
         end
 
-        for (iter = 0; iter < 100 && !dut.dmem_pending_q; iter = iter + 1) begin
+        for (iter = 0; iter < 100 &&
+             (!(dut.dmem_pending_q || (dut.wb_valid_q && dut.wb_local_mem_pending_q)) ||
+              !dut.idex_valid_q);
+             iter = iter + 1) begin
             @(posedge clk);
         end
-        if (!dut.dmem_pending_q || !dut.idex_valid_q ||
-            !((dut.idex_instr_q == 32'h0000_2283) || (dut.idex_instr_q == 32'h0040_2303))) begin
+        if (!(dut.dmem_pending_q || (dut.wb_valid_q && dut.wb_local_mem_pending_q)) ||
+            !dut.idex_valid_q ||
+            !((dut.wb_instr_q == 32'h0000_2283) || (dut.wb_instr_q == 32'h0040_2303))) begin
             $fatal(1, "FAIL: did not catch delayed in-flight load pc=0x%08x instr=0x%08x pending=%0d",
-                   dut.idex_pc_q, dut.idex_instr_q, dut.dmem_pending_q);
+                   dut.wb_pc_q, dut.wb_instr_q,
+                   dut.dmem_pending_q || dut.wb_local_mem_pending_q);
         end
         drain_pc = dut.idex_pc_q;
         expected_dpc = dut.idex_pc_q + 32'd4;

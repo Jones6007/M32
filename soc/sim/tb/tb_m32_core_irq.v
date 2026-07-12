@@ -26,7 +26,12 @@ module tb_m32_core_irq;
     wire [31:0] unused_imem_redirect_addr;
     wire        dmem_valid;
     wire        dmem_we;
+    // The zero-latency memory model makes its response combinational from this
+    // address. Core request operands exclude WB response data, so the reported
+    // flattened loop is not a realizable RTL cycle; suppress only this TB net.
+    /* verilator lint_off UNOPTFLAT */
     wire [31:0] dmem_addr;
+    /* verilator lint_on UNOPTFLAT */
     wire [31:0] dmem_wdata;
     wire [3:0]  dmem_wstrb;
     wire        dmem_ready;
@@ -87,6 +92,7 @@ module tb_m32_core_irq;
         .external_irq(external_irq),
         .debug_req(1'b0),
         .dmem_is_local(1'b1),
+        .dmem_is_dtcm(1'b1),
         .debug_mode(debug_mode),
         .imem_addr(imem_addr),
         .imem_valid(imem_valid),
@@ -106,6 +112,7 @@ module tb_m32_core_irq;
         .dmem_resp_ready(dmem_resp_ready),
         .dmem_resp_valid(dmem_resp_valid),
         .dmem_rdata(dmem_rdata),
+        .dmem_local_rdata(dmem_rdata),
         .dmem_resp_err(dmem_resp_err),
         .trap(trap),
         .trap_pc(trap_pc),

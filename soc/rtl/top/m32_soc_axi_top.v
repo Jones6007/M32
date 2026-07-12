@@ -91,6 +91,7 @@ module m32_soc_axi_top #(
     wire        dmem_resp_ready;
     wire        dmem_resp_valid;
     wire [31:0] dmem_rdata;
+    wire [31:0] dmem_local_rdata;
     wire        dmem_resp_err;
     wire        timer_irq;
     /* verilator lint_off UNUSEDSIGNAL */
@@ -772,6 +773,7 @@ module m32_soc_axi_top #(
         .external_irq(external_irq),
         .debug_req(core_debug_req),
         .dmem_is_local(core_dmem_is_local),
+        .dmem_is_dtcm(dmem_to_dtcm),
         .debug_mode(core_debug_mode),
         .imem_addr(imem_addr),
         .imem_valid(imem_valid),
@@ -791,6 +793,7 @@ module m32_soc_axi_top #(
         .dmem_resp_ready(dmem_resp_ready),
         .dmem_resp_valid(dmem_resp_valid),
         .dmem_rdata(dmem_rdata),
+        .dmem_local_rdata(dmem_local_rdata),
         .dmem_resp_err(dmem_resp_err),
         .trap(trap),
         .trap_pc(trap_pc),
@@ -984,6 +987,7 @@ module m32_soc_axi_top #(
                       : dtcm_resp_valid ? dtcm_rdata
                       : (dbgmem_resp_valid && dbgmem_resp_to_dmem) ? dbgmem_resp_rdata
                       : lsu_resp_rdata;
+    assign dmem_local_rdata = dtcm_resp_valid ? dtcm_rdata : 32'b0;
     assign dmem_resp_err = (itcm_resp_valid && itcm_resp_to_dmem) ? itcm_resp_err
                          : dtcm_resp_valid ? dtcm_resp_err
                          : (dbgmem_resp_valid && dbgmem_resp_to_dmem) ? 1'b0

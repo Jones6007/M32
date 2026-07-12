@@ -15,7 +15,7 @@ SRCS := \
 	../../bsp/src/freertos_runtime.c
 
 INCLUDES := -I$(COREMARK_DIR) -I$(PORT_DIR)
-SDK_CFLAGS := -std=gnu99 -O2 -DFLAGS_STR=\"-O2\" $(if $(ITERATIONS),-DITERATIONS=$(ITERATIONS),) $(COREMARK_PORT_CFLAGS)
+SDK_CFLAGS := -std=gnu99 -O3 -fno-inline-functions -DFLAGS_STR=\"-O3\ -fno-inline-functions\" $(if $(ITERATIONS),-DITERATIONS=$(ITERATIONS),) $(COREMARK_PORT_CFLAGS)
 M32_SDK := $(abspath ../..)
 
 include $(M32_SDK)/mk/m32_sdk.mk

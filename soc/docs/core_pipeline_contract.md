@@ -39,8 +39,18 @@ match the contracts below.
 ## Data Interface
 
 - `dmem_valid` must remain asserted until `dmem_ready` accepts a request.
-- A load/store instruction may complete only after its data response is
-  accepted.
+- A non-DTCM load/store remains in ID-EX until its data response is accepted.
+  This includes D-side accesses to ITCM and debug memory as well as AXI.
+- An aligned DTCM load/store (`dmem_is_dtcm=1`) may leave ID-EX when its request
+  fires. It occupies WB as the sole outstanding data operation and completes
+  there on the guaranteed next-cycle, error-free DTCM response.
+- `dmem_local_rdata` is the DTCM's registered raw response word and the
+  WB-overlap forwarding source. Saved lane and `funct3` controls format it at
+  forwarding/writeback consumers. `dmem_rdata` remains the normal response bus
+  for ITCM, debug-memory, and non-local loads completing in ID-EX.
+- WB may accept a new DTCM operation in the same cycle that the prior DTCM
+  response is accepted. No second request may fire while that response
+  is outstanding.
 - The core must keep enough instruction context across a data wait to retire the
   original load/store exactly once.
 - Misaligned halfword/word load/store traps are raised before issuing a D-side
@@ -50,10 +60,17 @@ match the contracts below.
 
 ## Stall Rules
 
-- A stage that waits for instruction or data response must hold its instruction
-  context and prevent younger instructions from committing.
-- A load-use dependency must either be forwarded or stalled until the load data
-  is available.
+- A stage that waits for instruction or a non-DTCM data response must hold its
+  instruction context and prevent younger instructions from committing.
+- A younger instruction may execute in ID-EX beside a WB-DTCM operation, but
+  WB is the in-order retirement boundary and the younger instruction cannot
+  replace or retire ahead of it.
+- The raw DTCM word and load controls registered in WB are formatted and
+  forwarded to all EX operand paths,
+  including load-use, store-address, and store-data dependencies. `x0` never
+  forwards.
+- Fence/idle/debug halt and single-step drain the outstanding WB-DTCM operation
+  before becoming idle or changing debug state.
 - Store address and store data dependencies must use the architecturally latest
   register values.
 - `core_pipeline_hazards.S` covers back-to-back ALU dependencies, load-use, and

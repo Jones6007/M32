@@ -113,6 +113,9 @@ module m32_debug_module_axi (
     reg [31:0] dmcontrol_q;
     reg [31:0] data0_q;
     reg [31:0] data1_q;
+    reg        dbg_data_write_pending_q;
+    reg        dbg_data_write_sel_q;
+    reg [31:0] dbg_data_write_value_q;
     reg [31:0] command_q;
     reg [31:0] abstractauto_q;
     reg [31:0] progbuf0_q;
@@ -627,6 +630,9 @@ module m32_debug_module_axi (
             dmcontrol_q <= 32'b0;
             data0_q <= 32'b0;
             data1_q <= 32'b0;
+            dbg_data_write_pending_q <= 1'b0;
+            dbg_data_write_sel_q <= 1'b0;
+            dbg_data_write_value_q <= 32'b0;
             command_q <= 32'b0;
             abstractauto_q <= 32'b0;
             progbuf0_q <= INSN_EBREAK;
@@ -660,19 +666,33 @@ module m32_debug_module_axi (
             dbgmem_resp_valid <= 1'b0;
             dbgmem_rdata <= 32'b0;
         end else begin
+            if (dbg_data_write_pending_q) begin
+                if (dbg_data_write_sel_q) begin
+                    data1_q <= dbg_data_write_value_q;
+                end else begin
+                    data0_q <= dbg_data_write_value_q;
+                end
+                dbg_data_write_pending_q <= 1'b0;
+            end
             if (dmi_resp_valid && dmi_resp_ready) begin
                 dmi_resp_valid <= 1'b0;
             end
 
             dbgmem_resp_valid <= dbgmem_fire;
-            if (dbgmem_fire) begin
-                dbgmem_rdata <= dbgmem_read_value(dbgmem_addr[11:0]);
-            end
+            dbgmem_rdata <= dbgmem_read_value(dbgmem_addr[11:0]);
 
             if (dbgmem_write) begin
                 case (dbgmem_addr[11:0])
-                    DBG_DATA0[11:0]: data0_q <= dbgmem_wdata;
-                    DBG_DATA1[11:0]: data1_q <= dbgmem_wdata;
+                    DBG_DATA0[11:0]: begin
+                        dbg_data_write_pending_q <= 1'b1;
+                        dbg_data_write_sel_q <= 1'b0;
+                        dbg_data_write_value_q <= dbgmem_wdata;
+                    end
+                    DBG_DATA1[11:0]: begin
+                        dbg_data_write_pending_q <= 1'b1;
+                        dbg_data_write_sel_q <= 1'b1;
+                        dbg_data_write_value_q <= dbgmem_wdata;
+                    end
                     default: begin end
                 endcase
             end

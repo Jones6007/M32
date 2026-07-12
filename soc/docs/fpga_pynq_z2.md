@@ -228,12 +228,12 @@ failure strings are `BOOT: BAD MAGIC` and `BOOT: BAD VERSION`.
 
 Status notes:
 
-- The `fpga-freertos-demo-flash-debug-bit` bitstream builds and closes 50 MHz
-  timing: setup WNS `0.160 ns`, TNS `0.000 ns`, 0 failing endpoints; hold WHS
-  `0.033 ns`, THS `0.000 ns`, 0 failing endpoints; 0 combinational loops; DRC
-  0 errors.
-- Utilization is Slice LUTs: 7852 (14.76%), Slice Registers: 5109 (4.80%),
-  Block RAM Tile: 72.5 (51.79%), DSPs: 13 (5.91%).
+- The current `fpga-freertos-demo-flash-debug-bit` uses the WB-overlap,
+  DTCM-only design and the Explore-directive implementation flow. It closes
+  50 MHz timing at setup WNS `0.003 ns`, TNS `0.000 ns`, 0 failing endpoints;
+  hold WHS `0.035 ns`, THS `0.000 ns`, 0 failing endpoints; DRC 0 errors.
+- Current utilization is Slice LUTs: 12080 (22.71%), Slice Registers: 5516
+  (5.18%), Block RAM Tile: 72.5 (51.79%); 115 LUTs are used as memory.
 - On-board UART verification is done. After programming the good image and
   resetting, `/dev/ttyUSB0` shows `BOOT: CRC OK`, the heartbeat `[heap] free ...`
   line, and `[A] tick <n>` incrementing continuously; typing bytes echoes each
@@ -253,9 +253,10 @@ Status notes:
 ## CoreMark (CRC Flash Boot)
 
 CoreMark boots the same way as the FreeRTOS demo (CRC/quad-XIP boot ROM,
-`ENABLE_DEBUG=1` bitstream, HS2 SBA flash programming). Two images are
-available; both print a `Perf: cycles=.. instret=.. CPI=..` line in addition to
-the CoreMark score.
+`ENABLE_DEBUG=1` bitstream, HS2 SBA flash programming). Three images are
+available; each prints a `Perf: cycles=.. instret=.. CPI=..` line in addition
+to the CoreMark score. WB overlap and response forwarding apply only to DTCM;
+D-side ITCM and debug-memory accesses use the legacy stall-in-EX path.
 
 - TCM-resident (representative; `.text`->ITCM, data->DTCM):
 
@@ -274,9 +275,31 @@ make -C soc fpga-coremark-flash-program COREMARK_ITERATIONS=3000
 make -C soc fpga-pynq-z2-program
 ```
 
+- Mixed (`.text` in ITCM, data and `.rodata` in BRAM):
+
+```sh
+make -C soc fpga-coremark-itcm-bram-flash-image   COREMARK_ITERATIONS=3000
+make -C soc fpga-coremark-itcm-bram-flash-program COREMARK_ITERATIONS=3000
+make -C soc fpga-pynq-z2-program
+```
+
 Reconfiguring the bitstream cold-boots the boot ROM, which re-reads the flash
-image. Capture `/dev/ttyUSB0` at 115200 8N1. Measured at 50 MHz with the
-BTB+BHT branch predictor and consume-time target prefetch (`2961560`):
+image. Capture `/dev/ttyUSB0` at 115200 8N1.
+
+The current validated board measurements use `-O2`, 3000 iterations, 50 MHz,
+the WB-overlap/DTCM-only RTL, and the Explore-directive bitstream that closes
+at WNS `+0.003 ns`:
+
+| Image | CPI | CoreMark/MHz | iters/sec |
+|-------|-----|--------------|-----------|
+| TCM | 1.342 | 2.570 | 128.5 |
+| Mixed (`.text` ITCM, data/`.rodata` BRAM) | 1.913 | 1.803 | 90.2 |
+| BRAM | 2.224 | 1.552 | 77.6 |
+
+All three runs reported `Correct operation validated`.
+
+For reference, the previous pre-WB-overlap measurement used the BTB+BHT
+branch predictor and consume-time target prefetch (`2961560`):
 
 ```text
 BOOT: XIP x4
@@ -287,17 +310,16 @@ CoreMark: 109.436 iters/sec  score=109.436  CoreMark/MHz=2.188      # TCM
 Perf: cycles=0x0000000051b28721 instret=0x0000000033cd0f2f CPI=1.577
 ```
 
-| Image | CPI  | CoreMark/MHz | iters/sec |
-|-------|------|--------------|-----------|
-| TCM   | 1.577| 2.188        | 109.4     |
-| BRAM  | 2.321| 1.486        | 74.3      |
+| Previous image (pre-WB-overlap) | CPI | CoreMark/MHz | iters/sec |
+|---------------------------------|-----|--------------|-----------|
+| TCM | 1.577 | 2.188 | 109.4 |
+| BRAM | 2.321 | 1.486 | 74.3 |
 
 Earlier board measurements on the same flow: no predictor 1.811 CPI /
 1.905 CoreMark/MHz; BTB+BHT only (`0abde5b`) 1.694 CPI / 2.037 CoreMark/MHz.
 
-Both runs execute the same instruction count (`instret` `0x33cd0f2f`); the CPI
-gap is entirely the multi-cycle AXI fetch/data path (BRAM) versus single-cycle
-TCM.
+The two pre-WB-overlap runs execute the same instruction count (`instret`
+`0x33cd0f2f`); their CPI gap is the multi-cycle AXI fetch/data path versus TCM.
 
 ## Reserved JTAG Pins
 
