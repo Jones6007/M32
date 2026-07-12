@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>M32 SoC Data Sheet</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  html { -webkit-print-color-adjust: exact; }
+  body { font-family: "Noto Sans", Helvetica, Arial, sans-serif; font-size: 10pt;
+         color:#1a1a1a; line-height:1.45; margin:0; }
+  h1 { font-size: 20pt; margin: 0; }
+  .head { border-bottom: 3px solid #3a5f8a; padding-bottom: 6pt; margin-bottom: 10pt; }
+  .head .sub { color:#444; font-size: 11pt; margin-top: 2pt; }
+  h2 { font-size: 12.5pt; color:#1f3a5c; border-bottom:1px solid #b9c2cd;
+       padding-bottom:2pt; margin: 14pt 0 6pt 0; page-break-after: avoid; }
+  code { font-family:"Noto Sans Mono","DejaVu Sans Mono",monospace; font-size:8.5pt;
+         background:#f2f4f7; padding:0 2px; border-radius:2px; }
+  table { border-collapse: collapse; width:100%; margin:6pt 0; page-break-inside: avoid; font-size:9pt;}
+  th, td { border:1px solid #b9c2cd; padding:3pt 5pt; text-align:left; vertical-align:top;}
+  th { background:#e7edf5; }
+  figure { text-align:center; margin: 8pt 0; page-break-inside: avoid; }
+  figure img { max-width:96%; }
+  figcaption { font-size:9pt; color:#555; margin-top:2pt; }
+  ul { margin:4pt 0 4pt 18pt; padding:0; }
+  li { margin: 1.5pt 0; }
+  .two { column-count: 2; column-gap: 18pt; }
+  footer { font-size:8pt; color:#666; margin-top:16pt; border-top:1px solid #ccc; padding-top:4pt;}
+  .pagebreak { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>M32 SoC <span style="font-size:11pt;color:#666;font-weight:normal">Data Sheet</span></h1>
+  <div class="sub">32-bit RISC-V machine-mode microcontroller SoC for FPGA — RV32IM_Zicsr_Zifencei + Zce, RISC-V Debug v0.13.2</div>
+</div>
+
+<div class="two">
+<h2 style="margin-top:0">Features</h2>
+<ul>
+  <li>RV32IM + Zicsr + Zifencei + <b>Zce</b> (Zca/Zcb/Zcmp/Zcmt code-size extensions); <code>misa=0x4000_1104</code>, machine mode, single hart (<code>mhartid=0</code>)</li>
+  <li>3-stage pipeline (IF / ID-EX / WB-commit), single issue; 1-cycle multiplier (DSP48), radix-4 multi-cycle divider</li>
+  <li>Branch prediction: 64-entry direct-mapped BTB, 2-bit counters, predicted-target prefetch — mispredict resolved at ID-EX</li>
+  <li>Word-granular instruction prefetch buffer with branch-target redirect hint</li>
+  <li><b>2.188 CoreMark/MHz</b> (TCM-resident, measured on silicon-equivalent FPGA build)</li>
+  <li>Two-level AXI4-Lite bus: master arbitration (LSU ⊕ debug SBA), then address decode with ROM/BRAM on the first hop; dedicated I-side read arbiters at ROM/BRAM/XIP</li>
+  <li>Memories: 8 KiB boot ROM, 16 KiB ITCM + 16 KiB DTCM (1-cycle), 256 KiB BRAM (64 KiB decode window), 16 MiB SPI-NOR XIP (executable)</li>
+  <li>Peripherals: 16550A UART, GPIO, CLINT, PLIC (32 sources), SPI-NOR controller with x1/x2/x4 XIP and sequential stream-hit</li>
+  <li>CRC-32-verified flash boot ROM with automatic XIP width probe (quad → dual → single)</li>
+  <li>RISC-V External Debug v0.13.2: JTAG DTM, halt/resume/step, abstract GPR/CSR access, system-bus access, 2 HW triggers</li>
+  <li>Verified: dual-simulator regression, riscv-arch-test, Spike lock-step, on-board validation; Apache-2.0 licensed</li>
+</ul>
+
+<h2>Applications</h2>
+<ul>
+  <li>FPGA-embedded control processor (bare-metal or FreeRTOS)</li>
+  <li>RISC-V software bring-up and education platform</li>
+  <li>Peripheral/accelerator prototyping around an AXI4-Lite fabric</li>
+</ul>
+
+<h2>Deliverables</h2>
+<ul>
+  <li>Complete synthesizable Verilog RTL + PYNQ-Z2 Vivado flow (debug enabled)</li>
+  <li>SDK: bare-metal BSP, FreeRTOS kernel + port, CoreMark/Dhrystone, flash-image tooling, OpenOCD/GDB debug flow</li>
+  <li>Bilingual user manual (this data sheet's companion) with full register maps and runbooks</li>
+</ul>
+</div>
+
+<h2>System diagram</h2>
+<figure>
+  <img src="figures/fig1_soc_block.svg" alt="block diagram">
+</figure>
+
+<div class="pagebreak"></div>
+<h2>Specifications</h2>
+<table>
+<tr><th>Parameter</th><th>Value</th></tr>
+<tr><td>ISA</td><td>RV32IM_Zicsr_Zifencei_Zca_Zcb_Zcmp_Zcmt (= RV32IM + Zce), machine mode only</td></tr>
+<tr><td>Pipeline</td><td>3 stages, single issue, in-order; speculation depth 1 instruction</td></tr>
+<tr><td>Multiply / divide</td><td>1-cycle MUL (DSP48); radix-4 iterative DIV/REM</td></tr>
+<tr><td>Branch predictor</td><td>BTB 64 entries, direct-mapped, full tag; 2-bit saturating counters; consume-time target prefetch into the fetch buffer</td></tr>
+<tr><td>Interrupts</td><td>MSIP / MTIP (CLINT), MEIP (PLIC, 32 sources, 1 M-mode context, 8 priority levels)</td></tr>
+<tr><td>Traps</td><td><code>mtvec</code> direct + vectored (MODE WARL {0,1}, Spike-compatible); vectored interrupts enter BASE + 4&#215;cause; precise exceptions; BSP UART core dump on fatal trap</td></tr>
+<tr><td>Debug</td><td>RISC-V External Debug v0.13.2; JTAG DTM; abstract access (GPR/CSR); SBA; 2 instruction-address trigger units; debug ROM @ <code>0x0000_0800</code></td></tr>
+<tr><td>Reset vector</td><td><code>0x8000_0000</code> (boot ROM)</td></tr>
+<tr><td>Counters</td><td>64-bit <code>mcycle</code> / <code>minstret</code>; CLINT <code>mtime</code> at core clock</td></tr>
+</table>
+
+<h2>Performance (PYNQ-Z2 @ 50 MHz, CoreMark 1.0, 3000 iterations, validated)</h2>
+<table>
+<tr><th>Layout</th><th><code>.text</code></th><th>data / stack</th><th>CPI</th><th>CoreMark/MHz</th><th>iters/s</th></tr>
+<tr><td>TCM</td><td>ITCM</td><td>DTCM</td><td><b>1.577</b></td><td><b>2.188</b></td><td>109.4</td></tr>
+<tr><td>Mixed</td><td>ITCM</td><td>BRAM</td><td>1.913</td><td>1.803</td><td>90.2</td></tr>
+<tr><td>BRAM</td><td>BRAM</td><td>BRAM</td><td>2.224</td><td>1.552</td><td>77.6</td></tr>
+</table>
+<p style="font-size:9pt;color:#444">Board results match the cycle-accurate Verilator
+model (TCM layout exactly; BRAM-touching layouts within +0.048 CPI). Branch
+prediction contributes +14.9% CoreMark versus the predictor-off baseline.</p>
+
+<h2>Memory map</h2>
+<table>
+<tr><th>Region</th><th>Base</th><th>Size</th><th>Notes</th></tr>
+<tr><td>Debug module</td><td><code>0x0000_0000</code></td><td>4 KiB</td><td>debugger use only</td></tr>
+<tr><td>CLINT</td><td><code>0x0200_0000</code></td><td>64 KiB</td><td>msip / mtimecmp / mtime</td></tr>
+<tr><td>PLIC</td><td><code>0x0c00_0000</code></td><td>16 MiB</td><td>UART = source 1</td></tr>
+<tr><td>UART 16550</td><td><code>0x1000_0000</code></td><td>4 KiB</td><td>115200 8N1 default, reg-shift 2</td></tr>
+<tr><td>GPIO</td><td><code>0x1000_1000</code></td><td>4 KiB</td><td>OUT / OE / IN</td></tr>
+<tr><td>SPI flash controller</td><td><code>0x1000_2000</code></td><td>4 KiB</td><td>manual SPI + XIP width control</td></tr>
+<tr><td>SPI flash XIP</td><td><code>0x2000_0000</code></td><td>16 MiB</td><td>read-only; data reads and instruction fetch</td></tr>
+<tr><td>Boot ROM</td><td><code>0x8000_0000</code></td><td>8 KiB</td><td>CRC flash boot loader</td></tr>
+<tr><td>ITCM</td><td><code>0x8001_0000</code></td><td>16 KiB</td><td>1-cycle</td></tr>
+<tr><td>DTCM</td><td><code>0x8002_0000</code></td><td>16 KiB</td><td>1-cycle</td></tr>
+<tr><td>BRAM</td><td><code>0x8004_0000</code></td><td>64 KiB window</td><td>app payload @ <code>0x8004_2000</code> (56 KiB usable)</td></tr>
+</table>
+
+<h2>FPGA implementation (Vivado 2024.2, XC7Z020-1CLG400, 50 MHz)</h2>
+<table>
+<tr><th>Resource</th><th>Used</th><th>Utilization</th></tr>
+<tr><td>Slice LUTs</td><td>11,811</td><td>22.2%</td></tr>
+<tr><td>Slice registers</td><td>5,511</td><td>5.2%</td></tr>
+<tr><td>Block RAM tiles</td><td>72.5</td><td>51.8%</td></tr>
+<tr><td>DSP48</td><td>16</td><td>7.3%</td></tr>
+<tr><td>Timing</td><td colspan="2">setup WNS +0.016 ns / hold WHS +0.035 ns at 50 MHz (met; the build flow includes automatic post-route recovery passes)</td></tr>
+</table>
+<p style="font-size:9pt;color:#444">Configuration: debug module enabled
+(<code>ENABLE_DEBUG=1</code>), CRC flash boot ROM. The 50 MHz constraint is
+closed with tens of ps of margin by design; treat it as the rated frequency.</p>
+
+<h2>Board connections (PYNQ-Z2 reference)</h2>
+<table>
+<tr><th>Interface</th><th>Connector / pins</th></tr>
+<tr><td>Console UART, 115200 8N1</td><td>PMODA top row: TX=Y18 (pin 1), RX=Y19 (pin 2)</td></tr>
+<tr><td>RISC-V debug JTAG (Digilent HS2)</td><td>PMODA bottom row: TMS=U18, TDI=U19, TDO=W18, TCK=W19 (pins 7–10)</td></tr>
+<tr><td>Boot flash (Pmod SF3, Micron SPI NOR)</td><td>PMODB: CS=W14, DQ0=Y14, DQ1=T11, SCK=T10, RST=W16, DQ2=V12, DQ3=W13</td></tr>
+<tr><td>FPGA configuration</td><td>Onboard USB-JTAG (PROG micro-USB); Zynq boot-mode jumper = JTAG</td></tr>
+<tr><td>Reset / GPIO</td><td>BTN0 = reset; LEDs on GPIO OUT[3:0], BTN/SW on GPIO IN</td></tr>
+</table>
+
+<h2>Boot</h2>
+<p>On reset the boot ROM probes the fastest working XIP read width (x4 → x2 → x1),
+validates the flash image header (magic <code>0x4459_324D</code>, version 3) and its
+CRC-32, copies the segment table to ITCM/DTCM/BRAM, zero-fills
+<code>.bss</code>, and jumps to the entry point. Failures report on the UART
+(<code>BOOT: CRC FAIL</code> etc.) and park with a diagnostic code. Images are
+produced by <code>m32_make_flash_image.py</code> or the SDK's <code>make image</code>.</p>
+
+<footer>M32 SoC Data Sheet — © 2026 WiSilicon. Licensed under the Apache License 2.0.
+Companion document: <i>M32 SoC User Manual</i> (docs-pdf/). Source:
+<code>soc/docs/manual/m32_datasheet_en.html</code>.</footer>
+
+</body>
+</html>

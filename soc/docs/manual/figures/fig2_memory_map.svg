@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="560" viewBox="0 0 760 560" font-family="Helvetica,Arial,sans-serif">
+  <style>
+    .seg  { stroke:#3a5f8a; stroke-width:1.4; }
+    .t    { font-size:13px; fill:#111; }
+    .ts   { font-size:11.5px; fill:#444; }
+    .addr { font-size:12px; fill:#333; font-family:monospace; }
+  </style>
+  <text class="t" x="380" y="24" text-anchor="middle" font-weight="bold">M32 physical address map (32-bit, machine mode)</text>
+
+  <!-- low space column -->
+  <g>
+    <rect class="seg" x="90" y="60"  width="240" height="44" fill="#fff3e0"/>
+    <text class="t" x="210" y="78" text-anchor="middle">Debug Module</text>
+    <text class="ts" x="210" y="94" text-anchor="middle">4 KiB, debug ROM entry +0x800</text>
+    <text class="addr" x="82" y="72" text-anchor="end">0x0000_0000</text>
+
+    <rect class="seg" x="90" y="116" width="240" height="44" fill="#e3f2fd"/>
+    <text class="t" x="210" y="134" text-anchor="middle">CLINT</text>
+    <text class="ts" x="210" y="150" text-anchor="middle">msip +0x0, mtimecmp +0x4000, mtime +0xbff8</text>
+    <text class="addr" x="82" y="128" text-anchor="end">0x0200_0000</text>
+
+    <rect class="seg" x="90" y="172" width="240" height="44" fill="#e3f2fd"/>
+    <text class="t" x="210" y="190" text-anchor="middle">PLIC</text>
+    <text class="ts" x="210" y="206" text-anchor="middle">32 sources, UART = source 1</text>
+    <text class="addr" x="82" y="184" text-anchor="end">0x0c00_0000</text>
+
+    <rect class="seg" x="90" y="228" width="240" height="44" fill="#e3f2fd"/>
+    <text class="t" x="210" y="246" text-anchor="middle">UART 16550 (reg-shift 2)</text>
+    <text class="ts" x="210" y="262" text-anchor="middle">4 KiB, console 115200 8N1</text>
+    <text class="addr" x="82" y="240" text-anchor="end">0x1000_0000</text>
+
+    <rect class="seg" x="90" y="284" width="240" height="44" fill="#e3f2fd"/>
+    <text class="t" x="210" y="302" text-anchor="middle">GPIO</text>
+    <text class="ts" x="210" y="318" text-anchor="middle">OUT +0x0, OE +0x4, IN +0x8</text>
+    <text class="addr" x="82" y="296" text-anchor="end">0x1000_1000</text>
+
+    <rect class="seg" x="90" y="340" width="240" height="44" fill="#e3f2fd"/>
+    <text class="t" x="210" y="358" text-anchor="middle">SPI flash controller</text>
+    <text class="ts" x="210" y="374" text-anchor="middle">ctrl / status / txrx / cs</text>
+    <text class="addr" x="82" y="352" text-anchor="end">0x1000_2000</text>
+
+    <rect class="seg" x="90" y="396" width="240" height="60" fill="#e8f5e9"/>
+    <text class="t" x="210" y="420" text-anchor="middle">SPI flash XIP window</text>
+    <text class="ts" x="210" y="438" text-anchor="middle">16 MiB read-only, x1/x2/x4 reads</text>
+    <text class="addr" x="82" y="408" text-anchor="end">0x2000_0000</text>
+  </g>
+
+  <!-- high space column -->
+  <g>
+    <rect class="seg" x="430" y="60" width="240" height="52" fill="#f3e5f5"/>
+    <text class="t" x="550" y="80" text-anchor="middle">Boot ROM 8 KiB</text>
+    <text class="ts" x="550" y="98" text-anchor="middle">reset vector, CRC flash boot loader</text>
+    <text class="addr" x="422" y="72" text-anchor="end">0x8000_0000</text>
+
+    <rect class="seg" x="430" y="124" width="240" height="52" fill="#f3e5f5"/>
+    <text class="t" x="550" y="144" text-anchor="middle">ITCM 16 KiB</text>
+    <text class="ts" x="550" y="162" text-anchor="middle">1-cycle instruction/data TCM</text>
+    <text class="addr" x="422" y="136" text-anchor="end">0x8001_0000</text>
+
+    <rect class="seg" x="430" y="188" width="240" height="52" fill="#f3e5f5"/>
+    <text class="t" x="550" y="208" text-anchor="middle">DTCM 16 KiB</text>
+    <text class="ts" x="550" y="226" text-anchor="middle">1-cycle data TCM (stack/data)</text>
+    <text class="addr" x="422" y="200" text-anchor="end">0x8002_0000</text>
+
+    <rect class="seg" x="430" y="252" width="240" height="88" fill="#f3e5f5"/>
+    <text class="t" x="550" y="276" text-anchor="middle">BRAM 256 KiB</text>
+    <text class="ts" x="550" y="294" text-anchor="middle">firmware / data via AXI</text>
+    <text class="ts" x="550" y="312" text-anchor="middle">app payload @0x8004_2000</text>
+    <text class="ts" x="550" y="330" text-anchor="middle">pass/fail marker 0x8004_0ff0 (sim)</text>
+    <text class="addr" x="422" y="264" text-anchor="end">0x8004_0000</text>
+  </g>
+
+  <text class="ts" x="90" y="500">Unmapped AXI accesses return DECERR; Boot ROM writes return SLVERR.</text>
+  <text class="ts" x="90" y="520">All peripheral registers are 32-bit word accesses. Full register tables: chapter &#8220;Peripheral programming guide&#8221;.</text>
+</svg>

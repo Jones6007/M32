@@ -1,0 +1,9 @@
+name: m32-rv32i
+compiler_exe: riscv-none-elf-gcc
+objdump_exe: riscv-none-elf-objdump
+ref_model_exe: sail_riscv_sim
+udb_config: m32-rv32i.yaml
+linker_script: link.ld
+dut_include_dir: .
+include_priv_tests: False
+

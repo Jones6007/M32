@@ -1,0 +1,11 @@
+    .section .text
+    .globl _start
+_start:
+    addi x1, x0, 2
+    jalr x0, 0(x1)
+
+    li   x21, 0x80040ff0
+    addi x20, x0, -1
+    sw   x20, 0(x21)
+fail_loop:
+    jal  x0, fail_loop

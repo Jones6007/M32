@@ -1,0 +1,40 @@
+ENTRY(_start)
+
+MEMORY
+{
+    ITCM (rx)  : ORIGIN = 0x80010000, LENGTH = 16K
+    DTCM (rwx) : ORIGIN = 0x80020000, LENGTH = 16K
+    BRAM (rwx) : ORIGIN = 0x80042000, LENGTH = 56K
+}
+
+SECTIONS
+{
+    .vector : {
+        KEEP(*(.vector))
+    } > ITCM
+
+    .text : {
+        *(.text .text.*)
+    } > BRAM
+
+    .rodata : {
+        *(.srodata .srodata.*)
+        *(.rodata .rodata.*)
+    } > BRAM
+
+    .data : {
+        *(.sdata .sdata.*)
+        *(.data .data.*)
+    } > DTCM
+
+    .bss (NOLOAD) : {
+        __bss_start = .;
+        *(.sbss .sbss.*)
+        *(.bss .bss.*)
+        *(COMMON)
+        __bss_end = .;
+    } > DTCM
+
+    . = ORIGIN(DTCM) + LENGTH(DTCM);
+    __stack_top = .;
+}

@@ -1,0 +1,3 @@
+[submodule "soc/third_party/riscv-arch-test"]
+	path = soc/third_party/riscv-arch-test
+	url = https://github.com/riscv-non-isa/riscv-arch-test.git

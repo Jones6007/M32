@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="430" viewBox="0 0 860 430" font-family="Helvetica,Arial,sans-serif">
+  <defs>
+    <marker id="arr4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#444"/>
+    </marker>
+  </defs>
+  <style>
+    .host { fill:#eef3fa; stroke:#3a5f8a; stroke-width:1.6; }
+    .brd  { fill:#e8f5e9; stroke:#2e7d32; stroke-width:1.6; }
+    .sw   { fill:#ffffff; stroke:#3a5f8a; stroke-width:1.2; }
+    .t    { font-size:13px; fill:#111; }
+    .ts   { font-size:11px; fill:#444; }
+    .tt   { font-size:14px; font-weight:bold; fill:#111; }
+    .w    { stroke:#444; stroke-width:1.5; fill:none; marker-end:url(#arr4); }
+    .w2   { stroke:#444; stroke-width:1.5; fill:none; marker-start:url(#arr4); marker-end:url(#arr4); }
+  </style>
+
+  <!-- Host -->
+  <rect class="host" x="30" y="30" width="270" height="370" rx="8"/>
+  <text class="tt" x="165" y="56" text-anchor="middle">Host PC (Linux)</text>
+
+  <rect class="sw" x="50" y="80" width="230" height="52" rx="5"/>
+  <text class="t" x="165" y="101" text-anchor="middle">Vivado hw_server</text>
+  <text class="ts" x="165" y="118" text-anchor="middle">make fpga-pynq-z2-program</text>
+
+  <rect class="sw" x="50" y="150" width="230" height="70" rx="5"/>
+  <text class="t" x="165" y="171" text-anchor="middle">OpenOCD (riscv target)</text>
+  <text class="ts" x="165" y="188" text-anchor="middle">soc/scripts/openocd_hs2_m32_riscv.cfg</text>
+  <text class="ts" x="165" y="205" text-anchor="middle">GDB :3333&#160;&#160;telnet :4444</text>
+
+  <rect class="sw" x="50" y="238" width="230" height="52" rx="5"/>
+  <text class="t" x="165" y="259" text-anchor="middle">riscv-none-elf-gdb</text>
+  <text class="ts" x="165" y="276" text-anchor="middle">target extended-remote :3333</text>
+
+  <rect class="sw" x="50" y="308" width="230" height="52" rx="5"/>
+  <text class="t" x="165" y="329" text-anchor="middle">Serial terminal 115200 8N1</text>
+  <text class="ts" x="165" y="346" text-anchor="middle">/dev/ttyUSB0</text>
+
+  <line class="w2" x1="165" y1="238" x2="165" y2="220"/>
+
+  <!-- Board -->
+  <rect class="brd" x="480" y="30" width="350" height="370" rx="8"/>
+  <text class="tt" x="655" y="56" text-anchor="middle">PYNQ-Z2</text>
+
+  <rect class="sw" x="500" y="80" width="140" height="52" rx="5"/>
+  <text class="t" x="570" y="101" text-anchor="middle">Onboard USB-JTAG</text>
+  <text class="ts" x="570" y="118" text-anchor="middle">FPGA configuration</text>
+
+  <rect class="sw" x="660" y="80" width="150" height="52" rx="5"/>
+  <text class="t" x="735" y="101" text-anchor="middle">PL: M32 SoC</text>
+  <text class="ts" x="735" y="118" text-anchor="middle">bitstream</text>
+  <line class="w" x1="640" y1="106" x2="660" y2="106"/>
+
+  <rect class="sw" x="500" y="160" width="140" height="60" rx="5"/>
+  <text class="t" x="570" y="182" text-anchor="middle">PMODA bottom row</text>
+  <text class="ts" x="570" y="199" text-anchor="middle">JTAG-HS2 probe</text>
+  <text class="ts" x="570" y="213" text-anchor="middle">TCK/TMS/TDI/TDO</text>
+
+  <rect class="sw" x="660" y="160" width="150" height="60" rx="5"/>
+  <text class="t" x="735" y="182" text-anchor="middle">DTM + DM</text>
+  <text class="ts" x="735" y="199" text-anchor="middle">hart halt/regs/mem</text>
+  <text class="ts" x="735" y="213" text-anchor="middle">SBA &#8594; AXI bus</text>
+  <line class="w" x1="640" y1="190" x2="660" y2="190"/>
+
+  <rect class="sw" x="500" y="240" width="140" height="52" rx="5"/>
+  <text class="t" x="570" y="261" text-anchor="middle">PMODB</text>
+  <text class="ts" x="570" y="278" text-anchor="middle">Pmod SF3 SPI NOR</text>
+
+  <rect class="sw" x="660" y="240" width="150" height="52" rx="5"/>
+  <text class="t" x="735" y="261" text-anchor="middle">SPI flash ctrl / XIP</text>
+  <text class="ts" x="735" y="278" text-anchor="middle">boot images</text>
+  <line class="w2" x1="640" y1="266" x2="660" y2="266"/>
+
+  <rect class="sw" x="500" y="320" width="140" height="52" rx="5"/>
+  <text class="t" x="570" y="341" text-anchor="middle">PMODA pins</text>
+  <text class="ts" x="570" y="358" text-anchor="middle">UART TX Y18 / RX Y19</text>
+
+  <rect class="sw" x="660" y="320" width="150" height="52" rx="5"/>
+  <text class="t" x="735" y="341" text-anchor="middle">UART 16550</text>
+  <text class="ts" x="735" y="358" text-anchor="middle">console</text>
+  <line class="w2" x1="640" y1="346" x2="660" y2="346"/>
+
+  <!-- Host to board links -->
+  <line class="w" x1="300" y1="106" x2="500" y2="106"/>
+  <text class="ts" x="400" y="98" text-anchor="middle">USB (PROG)</text>
+  <line class="w2" x1="300" y1="185" x2="500" y2="190"/>
+  <text class="ts" x="400" y="178" text-anchor="middle">USB &#8594; HS2</text>
+  <line class="w2" x1="300" y1="334" x2="500" y2="346"/>
+  <text class="ts" x="400" y="330" text-anchor="middle">USB-UART dongle</text>
+
+  <text class="ts" x="480" y="418">The two JTAG chains are independent: bitstream load never goes through HS2, and RISC-V debug never goes through the onboard USB-JTAG.</text>
+</svg>

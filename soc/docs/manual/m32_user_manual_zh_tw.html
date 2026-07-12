@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>M32 SoC 使用手冊</title>
+<style>
+  @page { size: A4; margin: 22mm 18mm 20mm 18mm; }
+  html { -webkit-print-color-adjust: exact; }
+  body { font-family: "Noto Sans TC","Noto Sans CJK TC","Noto Sans", Helvetica, Arial, sans-serif; font-size: 10.5pt;
+         color:#1a1a1a; line-height:1.5; margin:0; }
+  h1 { font-size: 24pt; margin: 0 0 4pt 0; }
+  h2 { font-size: 15pt; border-bottom: 2px solid #3a5f8a; padding-bottom:3pt;
+       margin-top: 22pt; page-break-after: avoid; }
+  h3 { font-size: 12pt; margin-top: 14pt; page-break-after: avoid; }
+  code, pre { font-family: "Noto Sans Mono", "DejaVu Sans Mono", monospace; font-size: 9pt; }
+  code { background:#f2f4f7; padding:0 2px; border-radius:2px; }
+  pre { background:#f2f4f7; border:1px solid #d7dce3; border-radius:4px;
+        padding:8px 10px; overflow-x:auto; white-space:pre-wrap; page-break-inside: avoid; }
+  table { border-collapse: collapse; width:100%; margin:8pt 0; page-break-inside: avoid; font-size:9.5pt;}
+  th, td { border:1px solid #b9c2cd; padding:4pt 6pt; text-align:left; vertical-align:top;}
+  th { background:#e7edf5; }
+  figure { text-align:center; margin: 12pt 0; page-break-inside: avoid; }
+  figure img { max-width:100%; }
+  figcaption { font-size:9.5pt; color:#555; margin-top:4pt; }
+  .cover { text-align:center; margin-top:130pt; page-break-after: always; }
+  .cover .sub { font-size:14pt; color:#444; margin-top:8pt;}
+  .cover .meta { margin-top:60pt; font-size:11pt; color:#333;}
+  .toc { page-break-after: always; }
+  .note { background:#fff8e1; border-left:4px solid #f9a825; padding:6pt 10pt; margin:8pt 0; }
+  .warn { background:#ffebee; border-left:4px solid #c62828; padding:6pt 10pt; margin:8pt 0; }
+  .pagebreak { page-break-before: always; }
+  footer { font-size:8.5pt; color:#666; margin-top:30pt; border-top:1px solid #ccc; padding-top:6pt;}
+  li { margin: 2pt 0; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>M32 SoC</h1>
+  <div class="sub">使用手冊 — RTL、PYNQ-Z2 FPGA 平台與軟體開發套件</div>
+  <div class="meta">
+    RV32IM_Zicsr_Zifencei + Zce(壓縮指令) &nbsp;·&nbsp; RISC-V Debug v0.13.2<br>
+    目標板卡:TUL PYNQ-Z2(Xilinx Zynq-7020,PL fabric @ 50&nbsp;MHz)<br><br>
+    對象:整合與開發 M32 SoC 的系統工程師<br><br>
+    Copyright © 2026 WiSilicon.<br>
+    依 Apache License, Version 2.0 授權。
+  </div>
+</div>
+
+<div class="toc">
+<h2>目錄</h2>
+<ol>
+  <li>簡介</li>
+  <li>交付內容與目錄結構</li>
+  <li>先決條件(硬體與軟體)</li>
+  <li>快速上手:從原始碼到執行中的應用程式</li>
+  <li>系統架構與記憶體映射</li>
+  <li>周邊程式設計指南</li>
+  <li>建置 PYNQ-Z2 位元流</li>
+  <li>燒錄位元流</li>
+  <li>軟體開發套件(SDK)</li>
+  <li>快閃開機映像與應用程式燒錄</li>
+  <li>使用 OpenOCD 與 GDB 除錯</li>
+  <li>模擬與迴歸測試</li>
+  <li>效能量測(Benchmark)</li>
+  <li>疑難排解</li>
+  <li>授權</li>
+</ol>
+</div>
+
+<h2>1. 簡介</h2>
+<p>M32 是一顆以可合成 Verilog 撰寫的單發射、3 級管線(IF / ID-EX / WB-commit)
+RISC-V 機器模式 SoC。本交付包含完整 RTL、啟用 RISC-V 除錯模組
+(<code>ENABLE_DEBUG=1</code>)的 PYNQ-Z2 板卡 Vivado 建置流程,以及一套自成一體的
+裸機(bare-metal)/ FreeRTOS SDK,內含效能量測程式(CoreMark、Dhrystone)
+與示範應用程式。</p>
+
+<table>
+<tr><th>項目</th><th>內容</th></tr>
+<tr><td>ISA</td><td>RV32IM_Zicsr_Zifencei + Zca/Zcb/Zcmp/Zcmt(Zce);<code>misa=0x4000_1104</code>,僅支援機器模式,<code>mhartid=0</code>,<code>wfi</code> 以 NOP 方式執行</td></tr>
+<tr><td>管線</td><td>3 級單發射;單週期乘法器;radix-4 多週期除法器;Zcmp push/pop 與 Zcmt 表格跳躍(table-jump)序列器 FSM</td></tr>
+<tr><td>分支預測</td><td>64 項直接映射 BTB 搭配 2 位元計數器,預測目標預取(prefetch)至擷取緩衝區;分支預測錯誤於 ID-EX 級解析</td></tr>
+<tr><td>除錯</td><td>RISC-V External Debug v0.13.2:JTAG DTM(PMOD 上的 Digilent HS2)、抽象 GPR/CSR 存取、系統匯流排存取(SBA)、2 個硬體觸發單元(trigger unit)、除錯 ROM 位於 <code>0x0000_0800</code></td></tr>
+<tr><td>記憶體</td><td>8&nbsp;KiB 開機 ROM、16&nbsp;KiB ITCM、16&nbsp;KiB DTCM(1 週期)、256&nbsp;KiB AXI BRAM、16&nbsp;MiB SPI-NOR XIP 視窗</td></tr>
+<tr><td>周邊</td><td>16550A UART、GPIO、CLINT、PLIC(32 個中斷來源)、支援 x1/x2/x4 XIP 的 SPI 快閃記憶體(flash)控制器</td></tr>
+<tr><td>效能</td><td>CoreMark/MHz = 2.188(TCM 常駐,於 PYNQ-Z2 @ 50&nbsp;MHz 實測,CPI 1.577)</td></tr>
+<tr><td>驗證</td><td>Icarus + Verilator 迴歸測試、riscv-arch-test、Spike 鎖步(lock-step)退休指令比對、板上實機驗證</td></tr>
+</table>
+
+<h2>2. 交付內容與目錄結構</h2>
+<pre>
+m32-&lt;version&gt;/
+├── LICENSE, NOTICE          Apache-2.0 license and third-party notices
+├── README.md                entry point (points to this manual)
+├── docs-pdf/                this manual + the data sheet as PDF (English and Traditional Chinese)
+├── soc/
+│   ├── rtl/                 all synthesizable RTL
+│   │   ├── core/            m32_core.v, ifetch prefetch buffer, AXI adapters
+│   │   ├── axi/             AXI4-Lite interconnect and arbiters
+│   │   ├── mem/             TCM, AXI ROM/BRAM wrappers
+│   │   ├── periph/          UART16550, GPIO, CLINT, PLIC, SPI flash
+│   │   ├── debug/           JTAG DTM, debug module (v0.13.2)
+│   │   └── top/             m32_soc_axi_top.v, m32_pynq_z2_top.v
+│   ├── fpga/pynq_z2/        Vivado build.tcl, program.tcl, XDC constraints
+│   ├── scripts/             flash programmer, OpenOCD configs, image tools, delivery script
+│   ├── sim/                 testbenches (Icarus/Verilator)
+│   ├── docs/                design documents; docs/manual/ = this manual's sources
+│   └── Makefile             single entry point for every flow in this manual
+├── sw/
+│   ├── sdk/                 SDK: apps, BSP, FreeRTOS kernel, linker scripts, crt0
+│   │   ├── app/             coremark, freertos_demo, freertos_tick, hello_sdk, ...
+│   │   ├── bsp/             board support: headers + core-dump / PLIC / FreeRTOS glue
+│   │   ├── freertos/        vendored FreeRTOS kernel (MIT) + M32 config
+│   │   ├── ld/, startup/, mk/   linker scripts, crt0.S, m32_sdk.mk
+│   ├── firmware/            boot ROM sources (CRC flash boot), bare-metal firmware
+│   ├── benchmarks/          Dhrystone
+│   └── tests/, compliance/  ISA regression sources
+└── share/                   miscellaneous collateral
+</pre>
+
+<h2>3. 先決條件</h2>
+<h3>3.1 硬體與接線</h3>
+<figure>
+  <img src="figures/fig6_wiring.svg" alt="board wiring">
+  <figcaption>圖 1 — 本交付所使用的 PYNQ-Z2 接線</figcaption>
+</figure>
+<table>
+<tr><th>#</th><th>連接</th><th>細節</th></tr>
+<tr><td>1</td><td><b>PMODA — 共用排針</b></td><td>上排腳位 1–2:3.3&nbsp;V USB-UART 轉接器,TX = Y18、RX = Y19,外加 GND(腳位 5)。下排腳位 7–10:<b>Digilent JTAG-HS2</b> 探棒,TMS = U18(腳位 7)、TDI = U19(腳位 8)、TDO = W18(腳位 9)、TCK = W19(腳位 10),外加 VCC/GND。主控台(console)運作於 115200&nbsp;8N1。</td></tr>
+<tr><td>2</td><td><b>PMODB — 開機快閃記憶體</b></td><td><b>Digilent Pmod SF3</b>(Micron SPI NOR),12 支腳位全部直插 PMODB。腳位對應:CS=W14、MOSI/DQ0=Y14、MISO/DQ1=T11、SCK=T10、RST=W16(拉為高電位)、WP/DQ2=V12、HOLD/DQ3=W13(參見 <code>pynq_z2.xdc</code> 中的註解)。</td></tr>
+<tr><td>3</td><td><b>PROG micro-USB</b></td><td>連接至主機 — Vivado 透過板載 USB-JTAG 設定 FPGA。亦可為板卡供電(電源來源跳線設為 USB)。</td></tr>
+<tr><td>4</td><td><b>電源</b></td><td>電源開關切至 ON;依電源來源跳線選擇 DC 電源孔或 USB 供電。</td></tr>
+<tr><td>5</td><td><b>按鈕/開關</b></td><td><code>BTN0</code> 為 M32 的時脈/重置輸入。BTN3..0 與 SW1..0 可透過 GPIO IN 讀取(位元排列為 {btn,sw})。</td></tr>
+<tr><td>6</td><td><b>Zynq 開機模式跳線</b></td><td>設為 <b>JTAG</b>,使 Zynq PS 不從 SD/QSPI 開機;M32 完全位於 PL 中。</td></tr>
+</table>
+
+<h3>3.2 軟體工具</h3>
+<p>下表列出的確切版本為本交付建置與簽核(sign-off)時所使用的組態;較新版本
+通常可以運作,但不在簽核涵蓋範圍內。</p>
+<table>
+<tr><th>工具</th><th>簽核版本</th><th>來源</th><th>用途</th></tr>
+<tr><td>AMD/Xilinx Vivado(Standard/ML)</td><td>2024.2</td><td>amd.com(免費 WebPACK 即涵蓋 XC7Z020)</td><td>位元流建置、FPGA 設定</td></tr>
+<tr><td>xPack GNU RISC-V GCC <code>riscv-none-elf-gcc</code></td><td>15.2.0-1(必須支援 <code>-march=rv32im_zce_zicsr_zifencei</code>)</td><td>github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack</td><td>SDK 應用程式、韌體、開機 ROM;內含 <code>riscv-none-elf-gdb</code></td></tr>
+<tr><td>支援 RISC-V 的 OpenOCD</td><td>0.11.0</td><td>發行版套件或 github.com/riscv-collab/riscv-openocd</td><td>除錯伺服器、透過 HS2 燒錄 SPI 快閃記憶體</td></tr>
+<tr><td>Python</td><td>3.12(3.8+ 皆可)</td><td>發行版</td><td>映像產生器、快閃記憶體燒錄器、測試腳本</td></tr>
+<tr><td>GNU Make + bash + coreutils</td><td>任何近期版本</td><td>發行版</td><td>所有建置入口</td></tr>
+<tr><td>Verilator <i>(選用)</i></td><td>5.048</td><td>verilator.org</td><td>模擬、lint、迴歸測試</td></tr>
+<tr><td>Icarus Verilog <i>(選用)</i></td><td>11.0</td><td>發行版</td><td>迴歸測試中的第二套模擬器</td></tr>
+<tr><td>Spike <i>(選用)</i></td><td>1.1.1-dev</td><td>github.com/riscv-software-src/riscv-isa-sim</td><td>鎖步 ISA 驗證</td></tr>
+<tr><td>Digilent Adept 執行環境 / FTDI 驅動程式</td><td>任何近期版本</td><td>digilent.com</td><td>JTAG-HS2 探棒存取</td></tr>
+</table>
+<p>若您的安裝路徑不同,請在 <code>soc/Makefile</code> 中設定工具鏈路徑
+(<code>TOOLS_PATH</code>);每個 Make 配方都會將其加到 <code>PATH</code> 前面。
+<code>make -C soc check-tools</code> 會回報偵測到的工具。riscv-arch-test 測試套件
+已內附於 <code>soc/third_party/</code> — 無需另行下載。</p>
+
+<h2>4. 快速上手:從原始碼到執行中的應用程式</h2>
+<pre>
+# 1. 建置內嵌 CRC 快閃開機 ROM 且啟用除錯的位元流
+make -C soc fpga-freertos-demo-flash-debug-bit
+
+# 2. 設定 FPGA(板載 USB-JTAG)
+make -C soc fpga-pynq-z2-program
+
+# 3. 建置 FreeRTOS 示範程式的快閃映像並燒錄至 SPI NOR(HS2)
+make -C soc fpga-freertos-demo-flash-image
+make -C soc fpga-freertos-demo-flash-program
+
+# 4. 重新設定 FPGA 以冷開機,並觀察主控台輸出
+make -C soc fpga-pynq-z2-program
+#    /dev/ttyUSB0 @ 115200: "BOOT: XIP x4"、"BOOT: CRC OK"、FreeRTOS tick + RX 回顯
+</pre>
+<p>每個步驟在第 7–10 章均有詳細說明。改用
+<code>fpga-coremark-tcm-flash-image</code>/<code>-program</code> 執行相同流程即可改跑 CoreMark。</p>
+
+<h2 class="pagebreak">5. 系統架構與記憶體映射</h2>
+<figure>
+  <img src="figures/fig1_soc_block.svg" alt="SoC block diagram">
+  <figcaption>圖 2 — M32 SoC 方塊圖(PYNQ-Z2)</figcaption>
+</figure>
+<p>核心透過一個以字組(word)為粒度的預取緩衝區進行指令擷取,以隱藏記憶體
+延遲,並可接受分支預測目標的預取提示。指令擷取與資料存取會先在本地解碼至
+ITCM/DTCM(1 週期)與除錯模組,之後才進入匯流排。</p>
+<p>AXI4-Lite 匯流排採<b>兩層架構</b>:</p>
+<ul>
+  <li><b>第一層 — 主控端仲裁(master arbitration)。</b>LSU(資料側)主控端與
+      除錯模組的系統匯流排存取(SBA)主控端由 <code>axi_master_arb</code>
+      仲裁為單一匯流排主控端。指令側有自己的唯讀 AXI adapter,不經過此仲裁器:
+      它在<b>開機 ROM、BRAM 與 XIP 視窗前方各自的 2×1 讀取仲裁器</b>併入,因此指令擷取
+      只會在這些 slave 上與資料流量競爭——程式碼也因此可直接從 XIP 快閃執行(較慢)。</li>
+  <li><b>第二層 — 位址解碼(address decode)。</b>仲裁後的主控端進入解碼樹,
+      其<b>第一跳</b>就分出高速記憶體(ROM | BRAM | 慢速分支);慢速分支再經一串
+      解碼器下行至 sysctrl / 周邊 / XIP。讀取在每一跳為組合邏輯直通;寫入每跳
+      多一拍——這正是高速記憶體放在第一跳的原因。未映射位址回傳 DECERR 並以
+      存取錯誤 trap。</li>
+</ul>
+<p>板上 125&nbsp;MHz 振盪器經 MMCM 轉換為 50&nbsp;MHz 的 fabric 時脈;
+<code>btn[0]</code> 為板級重置(reset)。</p>
+
+<figure>
+  <img src="figures/fig2_memory_map.svg" alt="memory map">
+  <figcaption>圖 3 — 實體位址映射</figcaption>
+</figure>
+
+<table>
+<tr><th>區域</th><th>基底位址</th><th>大小</th><th>備註</th></tr>
+<tr><td>除錯模組</td><td><code>0x0000_0000</code></td><td>4&nbsp;KiB</td><td>除錯 ROM 進入點 <code>0x800</code>;僅與除錯器相關</td></tr>
+<tr><td>CLINT</td><td><code>0x0200_0000</code></td><td>64&nbsp;KiB</td><td>SiFive 風格的 <code>msip</code>/<code>mtimecmp</code>/<code>mtime</code></td></tr>
+<tr><td>PLIC</td><td><code>0x0c00_0000</code></td><td>16&nbsp;MiB</td><td>32 個中斷來源、一個 M-mode context;UART = 來源 1</td></tr>
+<tr><td>UART16550</td><td><code>0x1000_0000</code></td><td>4&nbsp;KiB</td><td>以字組為間距的暫存器(reg-shift = 2)</td></tr>
+<tr><td>GPIO</td><td><code>0x1000_1000</code></td><td>4&nbsp;KiB</td><td>OUT/OE/IN</td></tr>
+<tr><td>SPI 快閃記憶體控制器</td><td><code>0x1000_2000</code></td><td>4&nbsp;KiB</td><td>手動 SPI + XIP 寬度控制</td></tr>
+<tr><td>SPI 快閃記憶體 XIP</td><td><code>0x2000_0000</code></td><td>16&nbsp;MiB</td><td>唯讀視窗;支援資料讀取與指令擷取(可執行,較慢)</td></tr>
+<tr><td>開機 ROM</td><td><code>0x8000_0000</code></td><td>8&nbsp;KiB</td><td>重置向量;CRC 快閃開機載入器</td></tr>
+<tr><td>ITCM</td><td><code>0x8001_0000</code></td><td>16&nbsp;KiB</td><td>1 週期;共用埠上 D 端具優先權</td></tr>
+<tr><td>DTCM</td><td><code>0x8002_0000</code></td><td>16&nbsp;KiB</td><td>1 週期資料記憶體(預設堆疊)</td></tr>
+<tr><td>BRAM</td><td><code>0x8004_0000</code></td><td>256&nbsp;KiB</td><td>AXI;應用程式酬載(payload)慣例位址 <code>0x8004_2000</code></td></tr>
+</table>
+<p>未映射的 AXI 位址回傳 DECERR 並以存取錯誤(access fault)觸發例外。所有 BSP
+程式碼都使用 <code>sw/sdk/bsp/include/memory_map.h</code> 中的這些常數。</p>
+
+<h2>6. 周邊程式設計指南</h2>
+
+<h3>6.1 UART 16550(主控台)</h3>
+<p>標準 16550A,具 16 位元組 RX/TX FIFO。暫存器以 32 位元字組為邊界
+(位址 = 基底 + 4×索引)。重置後預設速率為 115200&nbsp;8N1;
+鮑率(baud)= 50&nbsp;MHz / (16 × 除頻值)。</p>
+<table>
+<tr><th>位移</th><th>DLAB=0</th><th>DLAB=1</th><th>備註</th></tr>
+<tr><td>+0x00</td><td>RBR (rd) / THR (wr)</td><td>DLL</td><td>資料 / 除頻值低位元組</td></tr>
+<tr><td>+0x04</td><td>IER</td><td>DLM</td><td>中斷致能 / 除頻值高位元組</td></tr>
+<tr><td>+0x08</td><td>IIR (rd) / FCR (wr)</td><td>—</td><td>FIFO 控制</td></tr>
+<tr><td>+0x0C</td><td colspan="2">LCR</td><td>bit7 = DLAB</td></tr>
+<tr><td>+0x10</td><td colspan="2">MCR</td><td></td></tr>
+<tr><td>+0x14</td><td colspan="2">LSR</td><td>bit0 RX 就緒,bit5 THR 空</td></tr>
+<tr><td>+0x18</td><td colspan="2">MSR</td><td></td></tr>
+<tr><td>+0x1C</td><td colspan="2">SCR</td><td>暫存(scratch)</td></tr>
+</table>
+<pre>
+#define UART ((volatile unsigned int *)M32_UART16550_BASE)
+static void uart_putc(char c) {
+    while ((UART[5] &amp; 0x20u) == 0) { }   /* LSR.THRE */
+    UART[0] = (unsigned char)c;
+}
+static int uart_getc_nonblock(void) {
+    return (UART[5] &amp; 0x01u) ? (int)(UART[0] &amp; 0xff) : -1;
+}
+</pre>
+<p>UART 中斷(依 IER 設定的 RX 資料 / THR 空)為 PLIC 來源 1。</p>
+
+<h3>6.2 GPIO</h3>
+<table>
+<tr><th>位移</th><th>暫存器</th><th>說明</th></tr>
+<tr><td>+0x0</td><td>OUT</td><td>輸出值</td></tr>
+<tr><td>+0x4</td><td>OE</td><td>輸出致能(1 = 驅動)</td></tr>
+<tr><td>+0x8</td><td>IN</td><td>經同步化的輸入</td></tr>
+</table>
+<p>板卡對應:<code>led[3:0] = OE[3:0] &amp; OUT[3:0]</code>;
+<code>IN = {2'b00, btn[3:0], sw[1:0]}</code>。注意 <code>btn[0]</code> 同時兼作
+板級重置。</p>
+
+<h3>6.3 CLINT(計時器與軟體中斷)</h3>
+<p><code>mtime</code> 以 50&nbsp;MHz 核心時脈遞增。寫入
+<code>mtimecmp</code>(先寫低字組並將高字組設為 <code>0xffff_ffff</code>,再寫高字組)
+可排程機器計時器中斷(MTIP);<code>msip</code> 的 bit&nbsp;0 觸發
+軟體中斷(MSIP)。</p>
+<pre>
+#define CLINT ((volatile unsigned int *)M32_CLINT_BASE)
+unsigned long long now  = clint_mtime();               /* 0xbff8/0xbffc pair */
+clint_set_mtimecmp(now + 50000000ull / 1000);          /* 1 ms tick */
+csr_set(mie,  MIE_MTIE);  csr_set(mstatus, MSTATUS_MIE);
+</pre>
+<p>BSP 標頭檔 <code>clint.h</code> 提供這些輔助函式;FreeRTOS 移植版以它們
+產生排程器 tick。</p>
+
+<h3>6.4 PLIC(外部中斷)</h3>
+<p>標準 RISC-V PLIC,32 個中斷來源、一個機器模式 context。使用順序:</p>
+<ol>
+  <li>設定來源優先權:<code>PLIC[4×src]</code> = 1..7(0 表示停用)。</li>
+  <li>致能該來源:致能位元圖(bitmap)位於 <code>+0x2000</code>。</li>
+  <li>於 <code>+0x20_0000</code> 設定 context 門檻(threshold)(0 = 全部接受)。</li>
+  <li>致能 <code>mie.MEIE</code> 與 <code>mstatus.MIE</code>。</li>
+  <li>在處理常式中:<code>claim = PLIC[+0x20_0004]</code>,處理後將相同 ID
+      寫回以完成(complete)。</li>
+</ol>
+<p><code>sw/sdk/bsp/src/plic_isr.c</code> 為 FreeRTOS 應用程式實作了此分派機制
+(可參考 <code>freertos_demo</code> 的 UART RX 回顯任務作為完整範例)。</p>
+
+<h3>6.5 SPI 快閃記憶體控制器與 XIP 視窗</h3>
+<table>
+<tr><th>位移</th><th>暫存器</th><th>說明</th></tr>
+<tr><td>+0x0</td><td>ctrl</td><td>[15:0] SPI 半週期除頻值(重置值 4);[17:16] XIP 寬度:0 = x1(命令 0x03)、1 = dual(0x3B)、2 = quad(0x6B);bit18 = 1 位元快速讀取(0x0B)</td></tr>
+<tr><td>+0x4</td><td>status</td><td>bit0 CS 有效、bit1 SPI 忙碌、bit2 MMIO 位元組完成、bit3 RX 位元組有效</td></tr>
+<tr><td>+0x8</td><td>txrx</td><td>寫入 = 送出一個位元組(手動模式),讀取 = 最後接收的位元組</td></tr>
+<tr><td>+0xC</td><td>cs</td><td>bit0 手動晶片選擇(chip-select)</td></tr>
+</table>
+<p>XIP 視窗(<code>0x2000_0000</code>,唯讀)支援指令擷取——程式碼可直接在快閃上就地執行(較慢,但循序 stream-hit 加上核心的預取緩衝區讓線性程式碼保持可用)。它會透明地發出設定好的讀取命令,並在
+不重送命令/位址的情況下串流連續字組。命令與位址階段永遠為 1 位元;僅資料
+階段會加寬至 x2/x4。快閃元件的燒錄/抹除是以手動
+<code>txrx</code>/<code>cs</code> 交易完成(參見
+<code>soc/scripts/m32_flash_program.py</code> 所使用的燒錄 stub),或由主機透過
+JTAG 進行(第 10 章)。</p>
+
+<h3>6.6 中斷與例外(trap)摘要</h3>
+<ul>
+  <li><code>mtvec</code> — 支援 direct(MODE=0)與 vectored(MODE=1);MODE 欄位為
+      WARL {0,1},合法化規則與 Spike 一致(捨棄 bit 1:寫 2 讀回 0、寫 3 讀回 1)。
+      vectored 模式下中斷進入 <code>BASE + 4&#215;cause</code>(MSI +0x0C、MTI +0x1C、
+      MEI +0x2C),同步例外一律進入 BASE。SDK 的 crt0/BSP 預設安裝 direct 模式的
+      核心傾印(core-dump)例外處理常式,FreeRTOS 應用程式在啟動排程器前安裝
+      核心(kernel)處理常式(direct 模式)。</li>
+  <li>機器中斷:MSIP(CLINT msip)、MTIP(CLINT mtimecmp)、MEIP(PLIC)。</li>
+  <li>發生致命例外時,BSP 會在 UART 上印出暫存器/CSR 核心傾印
+      (<code>bsp/src/core_dump.c</code>)並停住 hart。</li>
+</ul>
+
+<h2 class="pagebreak">7. 建置 PYNQ-Z2 位元流</h2>
+<p>Vivado 流程已完全腳本化(<code>soc/fpga/pynq_z2/build.tcl</code>)。開機 ROM 的
+內容由 make 目標選定的 hex 檔內嵌進位元流(bitstream)。標準交付組態
+— CRC 快閃開機 ROM + RISC-V 除錯模組 — 以下列命令建置:</p>
+<pre>
+make -C soc fpga-freertos-demo-flash-debug-bit
+# 等同於:fpga-pynq-z2-bit 加上
+#   FPGA_ROM_INIT_HEX = build/sw/m32_crc_flash_boot.hex  (CRC 快閃開機 ROM)
+#   M32_PYNQ_Z2_ENABLE_DEBUG = 1                          (fabric 中含除錯模組)
+</pre>
+<p>輸出位於 <code>soc/build/fpga/pynq_z2/</code>:</p>
+<ul>
+  <li><code>m32_pynq_z2.bit</code> — 位元流;</li>
+  <li><code>timing_summary.rpt</code>、<code>utilization.rpt</code>、<code>drc.rpt</code> — 簽核報告;</li>
+  <li><code>routed.dcp</code> — 已繞線的 checkpoint。</li>
+</ul>
+<p>50&nbsp;MHz 下的預期結果:時序收斂(近期建置的 WNS 收在
+0.02–0.2&nbsp;ns 範圍 — 流程已使用時序驅動的擺置/繞線指示詞)、
+0 個 DRC 錯誤、LUT 約 15% / FF 約 5% / BRAM 約 52% 使用率。
+完整建置依主機效能約需 10–30 分鐘。</p>
+<div class="note">其他 ROM 選項:<code>make -C soc fpga-pynq-z2-bit FPGA_FW=&lt;fw&gt;</code>
+可將 <code>sw/firmware/</code> 中的任一韌體(例如 <code>uart_hello</code>)內嵌進位元流,
+以取代快閃開機載入器 — 對板卡 bring-up 很有用。加上
+<code>M32_PYNQ_Z2_ENABLE_DEBUG=1</code> 可保留除錯模組。</div>
+
+<h2>8. 燒錄位元流</h2>
+<pre>
+make -C soc fpga-pynq-z2-program
+</pre>
+<p>此命令會開啟 Vivado 的硬體伺服器,並透過板卡的<b>板載 USB-JTAG</b>
+設定 XC7Z020(HS2 探棒無法載入位元流)。
+FPGA 設定同時也是 SoC 標準的<b>冷開機</b>方式:它會重置
+fabric,開機 ROM 重新偵測快閃記憶體並啟動其中的映像。
+燒錄後,<code>/dev/ttyUSB0</code> 上的主控台會在一秒內顯示開機橫幅。</p>
+
+<h2>9. 軟體開發套件(SDK)</h2>
+<h3>9.1 結構與建置模型</h3>
+<p>一個 SDK 應用程式即是 <code>sw/sdk/app/</code> 下的一個目錄,搭配 4 行的
+Makefile;其餘一切(crt0、BSP、連結器腳本、映像打包)皆來自
+<code>sw/sdk/mk/m32_sdk.mk</code>:</p>
+<pre>
+# sw/sdk/app/hello_sdk/Makefile
+APP  := hello_sdk
+SRCS := main.c
+M32_SDK := $(abspath ../..)
+include $(M32_SDK)/mk/m32_sdk.mk
+
+# 建置:            make -C sw/sdk/app/hello_sdk build       -&gt; hello_sdk.elf/.map
+# 快閃映像:        make -C sw/sdk/app/hello_sdk image       -&gt; hello_sdk.bin (CRC v3)
+</pre>
+<table>
+<tr><th>變數</th><th>意義</th></tr>
+<tr><td><code>APP</code>、<code>SRCS</code>、<code>INCLUDES</code></td><td>應用程式名稱、原始碼、額外的 include 旗標</td></tr>
+<tr><td><code>USE_FREERTOS=1</code></td><td>連結內附的 FreeRTOS 核心 + M32 移植黏合層(heap_4、RISC-V port、PLIC 分派、hooks)</td></tr>
+<tr><td><code>SDK_LD</code></td><td>連結器腳本;預設為 <code>sw/sdk/ld/m32_freertos.ld</code>(程式碼於 BRAM @0x8004_2000、資料於 DTCM、ISR/向量程式碼於 ITCM)。若要取得最高效能,可改指向 TCM 常駐腳本(參見 <code>app/coremark/m32_coremark_tcm.ld</code>)</td></tr>
+<tr><td><code>SDK_EXTRA_SRCS</code></td><td>額外的 BSP/執行期原始碼</td></tr>
+</table>
+<p>所有 SDK 程式碼皆以
+<code>-march=rv32im_zce_zicsr_zifencei -mabi=ilp32 -Os</code> 編譯;函式前言/結尾
+使用 Zcmp push/pop,因此二進位檔需要本交付的核心(或任何支援 Zce 的
+RV32)才能執行。BSP 一律連結 UART 核心傾印例外處理常式。</p>
+
+<h3>9.2 BSP API 摘要(<code>sw/sdk/bsp/include/</code>)</h3>
+<table>
+<tr><th>標頭檔</th><th>內容</th></tr>
+<tr><td><code>memory_map.h</code></td><td>本手冊使用的所有基底位址與大小</td></tr>
+<tr><td><code>csr.h</code></td><td><code>read/write/set/clear_csr</code> 巨集、mie/mstatus 位元</td></tr>
+<tr><td><code>clint.h</code></td><td>mtime/mtimecmp/msip 輔助函式</td></tr>
+<tr><td><code>plic_isr.h</code></td><td>PLIC 初始化/致能/claim 分派、ISR 註冊</td></tr>
+<tr><td><code>core_dump.h</code></td><td>致命例外的暫存器傾印機制</td></tr>
+</table>
+
+<h3>9.3 FreeRTOS</h3>
+<p>FreeRTOS 核心(MIT 授權)內附於 <code>sw/sdk/freertos/kernel</code>,
+M32 組態位於 <code>sw/sdk/freertos/config/</code>。直接使用未修改的官方 RISC-V
+移植版(mtime/mtimecmp 取自 CLINT,以 <code>mhartid</code> 為基礎)。
+應用程式以 <code>USE_FREERTOS=1</code> 啟用之,在呼叫
+<code>vTaskStartScheduler()</code> 之前將
+<code>freertos_risc_v_trap_handler</code> 安裝進 <code>mtvec</code>,並透過 BSP 註冊
+PLIC ISR。參見
+<code>app/freertos_demo</code>(任務 + CLINT tick + UART RX 中斷回顯)、
+<code>app/freertos_tick</code> 與 <code>app/freertos_fault</code>。</p>
+
+<h3>9.4 CoreMark 與 Dhrystone</h3>
+<p><code>app/coremark</code> 為 EEMBC CoreMark 1.0 移植版(UART 回報、mcycle
+計時、<code>ITERATIONS</code> 可設定)。提供兩種配置:BRAM 常駐
+與 TCM 常駐(<code>m32_coremark_tcm.ld</code>)。參考結果見第 13 章。
+Dhrystone 位於 <code>sw/benchmarks</code>,並有自己的快閃目標
+(<code>fpga-dhrystone-*</code>)。</p>
+
+<h2 class="pagebreak">10. 快閃開機映像與應用程式燒錄</h2>
+<h3>10.1 開機流程與映像格式</h3>
+<figure>
+  <img src="figures/fig3_boot_flow.svg" alt="boot flow">
+  <figcaption>圖 4 — CRC 快閃開機 ROM 流程</figcaption>
+</figure>
+<p>重置時,開機 ROM 會偵測可用的最快 XIP 讀取寬度
+(quad → dual → single,透過讀取標頭 magic 驗證),驗證映像標頭與其
+CRC-32,將每個區段(segment)複製到目的地(ITCM、
+DTCM、BRAM),將 <code>.bss</code> 區段清零,設定堆疊指標並跳轉至
+進入點。失敗時會在 UART 上印出原因,並在
+<code>t1</code>/GPIO 中留下診斷碼後停住。</p>
+<figure>
+  <img src="figures/fig5_flash_image.svg" alt="flash image format">
+  <figcaption>圖 5 — 快閃映像格式(header v3)</figcaption>
+</figure>
+<p>映像由 <code>soc/scripts/m32_make_flash_image.py</code> 從 ELF 產生
+(<code>--copy-sections</code> 逐載入區段、<code>--zero-section .bss</code>、
+<code>--no-crc</code> 用於負面測試)。SDK 應用程式透過
+<code>make image</code> 取得此功能;下方的現成 SoC 目標則將其端到端包裝完成。</p>
+
+<h3>10.2 燒錄 SPI 快閃記憶體</h3>
+<pre>
+# 通用:任意映像燒錄至任意位移(HS2 + OpenOCD,hart 會自動被停住)
+make -C soc fpga-flash-program FLASH_BIN=path/to/app.bin FLASH_OFFSET=0x0
+
+# 現成的端到端目標(建置映像 + 燒錄至位移 0):
+make -C soc fpga-freertos-demo-flash-image  fpga-freertos-demo-flash-program
+make -C soc fpga-coremark-tcm-flash-image   fpga-coremark-tcm-flash-program   COREMARK_ITERATIONS=3000
+make -C soc fpga-coremark-flash-image       fpga-coremark-flash-program       # BRAM 常駐版本
+make -C soc fpga-freertos-demo-flash-badcrc-image fpga-freertos-demo-flash-badcrc-program  # 負面測試
+</pre>
+<p>燒錄器(<code>soc/scripts/m32_flash_program.py</code>)透過 HS2 除錯連結
+停住 hart、關閉機器中斷、載入一個小型 RAM stub、經 SBA 串流傳送映像,
+透過 SPI 控制器燒錄/驗證快閃記憶體,並回報
+<code>PASS: SPI flash programmed and verified</code>。重新設定 FPGA
+(<code>fpga-pynq-z2-program</code>)即可冷開機進入新映像。</p>
+<div class="note">板卡沒有可用於重新開機的專用 SoC 重置按鈕
+(<code>btn[0]</code> 重置的是時脈/fabric);重新燒錄位元流是官方支援的
+冷開機方式。</div>
+
+<h2>11. 使用 OpenOCD 與 GDB 除錯</h2>
+<figure>
+  <img src="figures/fig4_debug_topology.svg" alt="debug topology">
+  <figcaption>圖 6 — 除錯與 bring-up 拓撲</figcaption>
+</figure>
+
+<h3>11.1 啟動除錯連結</h3>
+<pre>
+# 探棒檢查(印出 DM 狀態後結束)
+openocd -f soc/scripts/openocd_hs2_m32_riscv.cfg -c "init; shutdown"
+
+# GDB 伺服器(保持執行):GDB 於 :3333,telnet 監控於 :4444
+openocd -f soc/scripts/openocd_hs2_m32_riscv.cfg
+</pre>
+<p>需要啟用除錯的位元流(第 7 章)。RISC-V 除錯模組
+實作 halt/resume/單步執行、抽象 GPR/CSR 存取、用於記憶體的系統匯流排存取
+(SBA),以及兩個可作為硬體中斷點使用的硬體觸發單元
+(指令位址比對)。</p>
+
+<h3>11.2 典型的 GDB 工作階段</h3>
+<pre>
+riscv-none-elf-gdb sw/sdk/app/hello_sdk/hello_sdk.elf
+(gdb) target extended-remote :3333
+(gdb) monitor reset halt          # 或:monitor halt(停住正在執行的系統)
+(gdb) info registers              # 透過抽象存取讀取 GPR + pc
+(gdb) x/8wx 0x80042000            # 透過 SBA 存取記憶體
+(gdb) load                        # 將 ELF 下載至 ITCM/DTCM/BRAM
+(gdb) hbreak main                 # 硬體中斷點(共 2 個觸發單元可用)
+(gdb) continue
+(gdb) stepi / next / backtrace / print var
+</pre>
+<ul>
+  <li><b>軟體中斷點</b>(<code>break</code>)可在 RAM 區域
+      (ITCM/DTCM/BRAM)透過 ebreak 修補運作;XIP/ROM 程式碼請改用 <code>hbreak</code>。</li>
+  <li><b>載入程式碼</b>:<code>load</code> 透過 SBA 寫入;在 hart 停住時
+      載入至 ITCM 是最快的除錯迭代方式(不需經過快閃記憶體流程)。</li>
+  <li><b>CSR 存取</b>:<code>info registers mstatus</code>、<code>p/x $mcause</code> 等
+      皆可透過抽象 CSR 讀取運作。</li>
+  <li><b>telnet 監控</b>(<code>telnet localhost 4444</code>)可接受原生 OpenOCD
+      命令(<code>halt</code>、<code>resume</code>、<code>reg pc</code>、<code>mdw 0x80040000</code>)。</li>
+</ul>
+
+<h3>11.3 注意事項與復原</h3>
+<div class="warn">
+<ul>
+  <li>停住一個正在處理即時中斷的<b>自由執行應用程式</b>會對其造成干擾
+      (錯過的中斷不會重播);恢復執行後可能出現應用層級的
+      影響。若要進行低侵入性的效能剖析,建議使用短暫停住,
+      並注意應用程式事後可能需要重新啟動。</li>
+  <li>若前一次除錯/燒錄工作階段被中斷,hart 可能停留在
+      無法停住的狀態(<code>dmstatus</code> 回報 running 且 halt
+      逾時)。<b>復原方式:重新燒錄位元流</b>(冷開機),再重試。</li>
+  <li>快閃燒錄在執行其 stub 之前會刻意清除 <code>mstatus.MIE</code>/<code>mie</code>;
+      燒錄完成後請冷開機,而不要恢復執行舊的應用程式。</li>
+  <li>請勿同時執行兩個 OpenOCD 實例,也不要讓 Vivado hw_server 存取 HS2
+      纜線;板載 USB-JTAG(位元流)與 HS2(RISC-V)兩條鏈是
+      獨立的,可以同時使用。</li>
+</ul>
+</div>
+
+<h2>12. 模擬與迴歸測試</h2>
+<pre>
+make -C soc lint          # 以 Verilator 對全部 RTL 進行 lint
+make -C soc regress       # 完整迴歸:單元 + ISA + compliance + arch-test
+                          #   + SoC 韌體 + AXI + CRC 開機(Icarus + Verilator)
+make -C soc test-spike-lockstep{,-csr,-mc}   # Spike 鎖步退休指令比對
+make -C soc bench-coremark-smoke-verilator   # 於完整 AXI SoC 模擬中執行 CoreMark
+</pre>
+<p>測試平台 <code>tb_m32_soc_axi_uart</code> 可預先載入 ITCM/DTCM/BRAM 的 hex 映像
+(<code>+itcm_hex=… +dtcm_hex=… +data_hex=…</code>)並內含 SPI-NOR 模型,因此
+整條 CRC 快閃開機路徑皆在迴歸測試涵蓋範圍內
+(<code>make -C soc test-crc-boot-verilator</code>)。</p>
+
+<h2>13. 效能量測(Benchmark)</h2>
+<p>CoreMark 以三種記憶體配置實測(皆 3000 次迭代、已驗證、50&nbsp;MHz,
+每次迭代的指令數相同)。對應的快閃映像 target 為
+<code>fpga-coremark-tcm-flash-image</code>、
+<code>fpga-coremark-itcm-bram-flash-image</code> 與
+<code>fpga-coremark-flash-image</code>。</p>
+<table>
+<tr><th>配置</th><th><code>.text</code></th><th>資料 / 堆疊</th><th>板上 CPI</th><th>CoreMark/MHz</th><th>iters/s</th><th>模擬器 CPI</th></tr>
+<tr><td><b>TCM</b></td><td>ITCM</td><td>DTCM</td><td><b>1.577</b></td><td><b>2.188</b></td><td>109.4</td><td>1.577</td></tr>
+<tr><td><b>混合</b></td><td>ITCM</td><td>BRAM</td><td>1.913</td><td>1.803</td><td>90.2</td><td>1.865</td></tr>
+<tr><td><b>BRAM</b></td><td>BRAM</td><td>BRAM</td><td>2.224</td><td>1.552</td><td>77.6</td><td>2.176</td></tr>
+</table>
+<p>差值解讀:資料/堆疊由 DTCM 移到 BRAM 約 +0.29&nbsp;CPI,指令擷取由 ITCM
+移到 BRAM 約 +0.31&nbsp;CPI——兩條 AXI 路徑的成本幾乎相等。板上與模擬器的
+固定偏移(+0.048&nbsp;CPI)只出現在會存取 BRAM 的配置,且三者一致。注意
+連結器可用的 BRAM 應用程式區為 56&nbsp;KiB(64&nbsp;KiB 解碼窗減去
+8&nbsp;KiB payload 偏移)——見 <code>m32_coremark_itcm_bram.ld</code>。</p>
+<table>
+<tr><th>其他結果</th><th>數值</th><th>備註</th></tr>
+<tr><td>分支預測</td><td>相較於關閉預測器 CoreMark +14.9%</td><td>BTB + 2 位元計數器 + 目標預取</td></tr>
+</table>
+<p>以上數據皆以交付的位元流組態(啟用除錯模組)實測,
+並與逐週期精確的 Verilator 模型完全一致。
+移植版在每次執行後會從 mcycle/minstret 印出
+<code>Perf: cycles=… instret=… CPI=…</code>,以供獨立驗證。</p>
+
+<h2>14. 疑難排解</h2>
+<table>
+<tr><th>症狀</th><th>可能原因 / 處理方式</th></tr>
+<tr><td>設定 FPGA 後 UART 無輸出</td><td>檢查轉接器接線 TX=Y18/RX=Y19 與 115200 8N1;確認位元流內含預期的開機 ROM(純 <code>fpga-pynq-z2-bit</code> 的預設 ROM 只會印出 <code>M32 SoC</code>)。</td></tr>
+<tr><td><code>BOOT: CRC FAIL</code></td><td>快閃內容損毀或過期 — 重新燒錄映像;這也是 <code>badcrc</code> 負面測試的預期結果。</td></tr>
+<tr><td><code>BOOT: BAD MAGIC</code></td><td>快閃位移 0 處沒有有效映像 — 請燒錄一個(第 10 章)。</td></tr>
+<tr><td>快閃燒錄在 <code>m32_halt</code> 失敗</td><td>hart 因先前被中斷的工作階段而卡住 — 重新燒錄位元流(冷開機)後重試;建議在應用程式閒置時燒錄。</td></tr>
+<tr><td>OpenOCD 找不到 HS2 / examine 失敗</td><td>檢查 HS2 是否接在 PMOD 的 JTAG 腳位上、位元流是否以 <code>ENABLE_DEBUG=1</code> 建置,以及是否有其他程序佔用該 FTDI 裝置。</td></tr>
+<tr><td>基準測試比第 13 章數據慢</td><td>確認快閃中實際燒錄的是哪個映像(TCM vs BRAM 配置 — iters/s ≈ 109 vs ≈ 74),且程式碼/資料確實位於 TCM 中(連結器腳本)。</td></tr>
+<tr><td>修改 RTL 後 Vivado 時序失敗</td><td>50 MHz 的收斂裕度在設計上就偏小;修改 RTL 前請先重跑隨附的 build.tcl(其已啟用積極的實作指示詞)。</td></tr>
+</table>
+
+<h2>15. 授權</h2>
+<p>Copyright © 2026 WiSilicon. M32 RTL、SDK、腳本與本手冊皆依
+<b>Apache License, Version 2.0</b> 授權 — 參見套件根目錄的
+<code>LICENSE</code>。第三方元件保留其原有授權(參見
+<code>NOTICE</code>):FreeRTOS 核心(MIT)、EEMBC CoreMark 基準測試
+(EEMBC 授權,原始程式碼基礎為 Apache-2.0)以及 riscv-arch-test。</p>
+
+<footer>M32 SoC 使用手冊 — 繁體中文版。由
+<code>soc/docs/manual/m32_user_manual_zh_tw.html</code> 產生。© 2026 WiSilicon, Apache-2.0.</footer>
+
+</body>
+</html>

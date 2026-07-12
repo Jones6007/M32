@@ -1,0 +1,30 @@
+M32 SoC
+Copyright 2026 WiSilicon
+
+This product includes software developed for the M32 SoC project,
+licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components retain their own copyrights and licenses:
+
+- FreeRTOS kernel (sw/sdk/freertos/kernel/)
+  Copyright Amazon.com, Inc. or its affiliates.
+  MIT License — see sw/sdk/freertos/kernel/LICENSE.md.
+
+- EEMBC CoreMark (sw/sdk/app/coremark/coremark/)
+  Copyright EEMBC (Embedded Microprocessor Benchmark Consortium).
+  Original CoreMark code base is Apache-2.0; use of the CoreMark
+  benchmark and trademark is governed by the EEMBC acceptable-use
+  terms — see sw/sdk/app/coremark/coremark/LICENSE.md.
+
+- riscv-arch-test (soc/third_party/riscv-arch-test/)
+  Copyright RISC-V International and contributors.
+  See the license files inside that directory.
+
+- Dhrystone (sw/benchmarks/)
+  Classic public benchmark by R. P. Weicker.
+
+- The PYNQ-Z2 board photograph embedded in the user-manual wiring
+  figure (soc/docs/manual/figures/fig6_wiring.svg) is a TUL
+  Corporation / pynq.io product image, included for hardware
+  identification only. It is NOT covered by the Apache-2.0 license
+  of this project.

@@ -1,0 +1,4 @@
+*.elf
+*.bin
+*.map
+.sdk_build/

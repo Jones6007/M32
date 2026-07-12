@@ -1,0 +1,19 @@
+# Build outputs
+soc/build/
+*.vcd
+*.fst
+*.log
+.Xil/
+*.jou
+clockInfo.txt
+
+# Editor and OS files
+.DS_Store
+*~
+*.swp
+
+# Generated firmware / simulation images
+*.elf
+*.bin
+*.hex
+*.map

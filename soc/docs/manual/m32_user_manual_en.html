@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>M32 SoC User Manual</title>
+<style>
+  @page { size: A4; margin: 22mm 18mm 20mm 18mm; }
+  html { -webkit-print-color-adjust: exact; }
+  body { font-family: "Noto Sans", Helvetica, Arial, sans-serif; font-size: 10.5pt;
+         color:#1a1a1a; line-height:1.5; margin:0; }
+  h1 { font-size: 24pt; margin: 0 0 4pt 0; }
+  h2 { font-size: 15pt; border-bottom: 2px solid #3a5f8a; padding-bottom:3pt;
+       margin-top: 22pt; page-break-after: avoid; }
+  h3 { font-size: 12pt; margin-top: 14pt; page-break-after: avoid; }
+  code, pre { font-family: "Noto Sans Mono", "DejaVu Sans Mono", monospace; font-size: 9pt; }
+  code { background:#f2f4f7; padding:0 2px; border-radius:2px; }
+  pre { background:#f2f4f7; border:1px solid #d7dce3; border-radius:4px;
+        padding:8px 10px; overflow-x:auto; white-space:pre-wrap; page-break-inside: avoid; }
+  table { border-collapse: collapse; width:100%; margin:8pt 0; page-break-inside: avoid; font-size:9.5pt;}
+  th, td { border:1px solid #b9c2cd; padding:4pt 6pt; text-align:left; vertical-align:top;}
+  th { background:#e7edf5; }
+  figure { text-align:center; margin: 12pt 0; page-break-inside: avoid; }
+  figure img { max-width:100%; }
+  figcaption { font-size:9.5pt; color:#555; margin-top:4pt; }
+  .cover { text-align:center; margin-top:130pt; page-break-after: always; }
+  .cover .sub { font-size:14pt; color:#444; margin-top:8pt;}
+  .cover .meta { margin-top:60pt; font-size:11pt; color:#333;}
+  .toc { page-break-after: always; }
+  .note { background:#fff8e1; border-left:4px solid #f9a825; padding:6pt 10pt; margin:8pt 0; }
+  .warn { background:#ffebee; border-left:4px solid #c62828; padding:6pt 10pt; margin:8pt 0; }
+  .pagebreak { page-break-before: always; }
+  footer { font-size:8.5pt; color:#666; margin-top:30pt; border-top:1px solid #ccc; padding-top:6pt;}
+  li { margin: 2pt 0; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>M32 SoC</h1>
+  <div class="sub">User Manual — RTL, PYNQ-Z2 FPGA Platform, and Software Development Kit</div>
+  <div class="meta">
+    RV32IM_Zicsr_Zifencei + Zce (compressed) &nbsp;·&nbsp; RISC-V Debug v0.13.2<br>
+    Target board: TUL PYNQ-Z2 (Xilinx Zynq-7020, PL fabric @ 50&nbsp;MHz)<br><br>
+    Audience: system engineers integrating and programming the M32 SoC<br><br>
+    Copyright © 2026 WiSilicon.<br>
+    Licensed under the Apache License, Version 2.0.
+  </div>
+</div>
+
+<div class="toc">
+<h2>Contents</h2>
+<ol>
+  <li>Introduction</li>
+  <li>Deliverable contents and directory layout</li>
+  <li>Prerequisites (hardware and software)</li>
+  <li>Quick start: from sources to a running application</li>
+  <li>System architecture and memory map</li>
+  <li>Peripheral programming guide</li>
+  <li>Building the PYNQ-Z2 bitstream</li>
+  <li>Programming the bitstream</li>
+  <li>Software development kit (SDK)</li>
+  <li>Flash boot images and flashing applications</li>
+  <li>Debugging with OpenOCD and GDB</li>
+  <li>Simulation and regression</li>
+  <li>Benchmarks and performance</li>
+  <li>Troubleshooting</li>
+  <li>License</li>
+</ol>
+</div>
+
+<h2>1. Introduction</h2>
+<p>M32 is a single-issue, 3-stage (IF / ID-EX / WB-commit) RISC-V machine-mode SoC
+written in synthesizable Verilog. This delivery contains the complete RTL, a
+Vivado build flow for the PYNQ-Z2 board with the RISC-V debug module enabled
+(<code>ENABLE_DEBUG=1</code>), and a self-contained bare-metal / FreeRTOS SDK
+including benchmarks (CoreMark, Dhrystone) and demo applications.</p>
+
+<table>
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>ISA</td><td>RV32IM_Zicsr_Zifencei + Zca/Zcb/Zcmp/Zcmt (Zce); <code>misa=0x4000_1104</code>, machine mode only, <code>mhartid=0</code>, <code>wfi</code> executes as NOP</td></tr>
+<tr><td>Pipeline</td><td>3-stage single issue; single-cycle multiplier; radix-4 multi-cycle divider; Zcmp push/pop and Zcmt table-jump sequencer FSMs</td></tr>
+<tr><td>Branch prediction</td><td>64-entry direct-mapped BTB with 2-bit counters, predicted-target prefetch into the fetch buffer; mispredict resolved at ID-EX</td></tr>
+<tr><td>Debug</td><td>RISC-V External Debug v0.13.2: JTAG DTM (Digilent HS2 on PMOD), abstract GPR/CSR access, system bus access (SBA), 2 hardware trigger units, debug ROM at <code>0x0000_0800</code></td></tr>
+<tr><td>Memories</td><td>8&nbsp;KiB boot ROM, 16&nbsp;KiB ITCM, 16&nbsp;KiB DTCM (1-cycle), 256&nbsp;KiB AXI BRAM, 16&nbsp;MiB SPI-NOR XIP window</td></tr>
+<tr><td>Peripherals</td><td>16550A UART, GPIO, CLINT, PLIC (32 sources), SPI flash controller with x1/x2/x4 XIP</td></tr>
+<tr><td>Performance</td><td>CoreMark/MHz = 2.188 (TCM-resident, measured on PYNQ-Z2 @ 50&nbsp;MHz, CPI 1.577)</td></tr>
+<tr><td>Verification</td><td>Icarus + Verilator regression, riscv-arch-test, Spike lock-step retire comparison, on-board validation</td></tr>
+</table>
+
+<h2>2. Deliverable contents and directory layout</h2>
+<pre>
+m32-&lt;version&gt;/
+├── LICENSE, NOTICE          Apache-2.0 license and third-party notices
+├── README.md                entry point (points to this manual)
+├── docs-pdf/                this manual + the data sheet as PDF (English and Traditional Chinese)
+├── soc/
+│   ├── rtl/                 all synthesizable RTL
+│   │   ├── core/            m32_core.v, ifetch prefetch buffer, AXI adapters
+│   │   ├── axi/             AXI4-Lite interconnect and arbiters
+│   │   ├── mem/             TCM, AXI ROM/BRAM wrappers
+│   │   ├── periph/          UART16550, GPIO, CLINT, PLIC, SPI flash
+│   │   ├── debug/           JTAG DTM, debug module (v0.13.2)
+│   │   └── top/             m32_soc_axi_top.v, m32_pynq_z2_top.v
+│   ├── fpga/pynq_z2/        Vivado build.tcl, program.tcl, XDC constraints
+│   ├── scripts/             flash programmer, OpenOCD configs, image tools, delivery script
+│   ├── sim/                 testbenches (Icarus/Verilator)
+│   ├── docs/                design documents; docs/manual/ = this manual's sources
+│   └── Makefile             single entry point for every flow in this manual
+├── sw/
+│   ├── sdk/                 SDK: apps, BSP, FreeRTOS kernel, linker scripts, crt0
+│   │   ├── app/             coremark, freertos_demo, freertos_tick, hello_sdk, ...
+│   │   ├── bsp/             board support: headers + core-dump / PLIC / FreeRTOS glue
+│   │   ├── freertos/        vendored FreeRTOS kernel (MIT) + M32 config
+│   │   ├── ld/, startup/, mk/   linker scripts, crt0.S, m32_sdk.mk
+│   ├── firmware/            boot ROM sources (CRC flash boot), bare-metal firmware
+│   ├── benchmarks/          Dhrystone
+│   └── tests/, compliance/  ISA regression sources
+└── share/                   miscellaneous collateral
+</pre>
+
+<h2>3. Prerequisites</h2>
+<h3>3.1 Hardware and wiring</h3>
+<figure>
+  <img src="figures/fig6_wiring.svg" alt="board wiring">
+  <figcaption>Figure 1 — PYNQ-Z2 connections used by this delivery.</figcaption>
+</figure>
+<table>
+<tr><th>#</th><th>Connection</th><th>Details</th></tr>
+<tr><td>1</td><td><b>PMODA — shared header</b></td><td>Top row pins 1–2: 3.3&nbsp;V USB-UART dongle, TX = Y18, RX = Y19, plus GND (pin 5). Bottom row pins 7–10: <b>Digilent JTAG-HS2</b> probe, TMS = U18 (pin 7), TDI = U19 (pin 8), TDO = W18 (pin 9), TCK = W19 (pin 10), plus VCC/GND. Console runs 115200&nbsp;8N1.</td></tr>
+<tr><td>2</td><td><b>PMODB — boot flash</b></td><td><b>Digilent Pmod SF3</b> (Micron SPI NOR), all 12 pins straight into PMODB. Pin map: CS=W14, MOSI/DQ0=Y14, MISO/DQ1=T11, SCK=T10, RST=W16 (driven high), WP/DQ2=V12, HOLD/DQ3=W13 (see comments in <code>pynq_z2.xdc</code>).</td></tr>
+<tr><td>3</td><td><b>PROG micro-USB</b></td><td>To the host — Vivado configures the FPGA through the onboard USB-JTAG. Can also power the board (power-source jumper set to USB).</td></tr>
+<tr><td>4</td><td><b>Power</b></td><td>Power switch ON; DC jack or USB power per the power-source jumper.</td></tr>
+<tr><td>5</td><td><b>Buttons / switches</b></td><td><code>BTN0</code> is the M32 clock/reset input. BTN3..0 and SW1..0 are readable through GPIO IN (bits {btn,sw}).</td></tr>
+<tr><td>6</td><td><b>Zynq boot-mode jumper</b></td><td>Set to <b>JTAG</b> so the Zynq PS does not boot from SD/QSPI; M32 lives entirely in the PL.</td></tr>
+</table>
+
+<h3>3.2 Software tools</h3>
+<p>Exact versions below are the configuration this delivery was built and signed
+off with; newer versions generally work but are not covered by the sign-off.</p>
+<table>
+<tr><th>Tool</th><th>Sign-off version</th><th>Source</th><th>Needed for</th></tr>
+<tr><td>AMD/Xilinx Vivado (Standard/ML)</td><td>2024.2</td><td>amd.com (free WebPACK covers XC7Z020)</td><td>bitstream build, FPGA configuration</td></tr>
+<tr><td>xPack GNU RISC-V GCC <code>riscv-none-elf-gcc</code></td><td>15.2.0-1 (must accept <code>-march=rv32im_zce_zicsr_zifencei</code>)</td><td>github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack</td><td>SDK apps, firmware, boot ROM; includes <code>riscv-none-elf-gdb</code></td></tr>
+<tr><td>OpenOCD with RISC-V support</td><td>0.11.0</td><td>distro package or github.com/riscv-collab/riscv-openocd</td><td>debug server, SPI-flash programming over HS2</td></tr>
+<tr><td>Python</td><td>3.12 (3.8+ OK)</td><td>distro</td><td>image builder, flash programmer, test scripts</td></tr>
+<tr><td>GNU Make + bash + coreutils</td><td>any recent</td><td>distro</td><td>all build entry points</td></tr>
+<tr><td>Verilator <i>(optional)</i></td><td>5.048</td><td>verilator.org</td><td>simulation, lint, regression</td></tr>
+<tr><td>Icarus Verilog <i>(optional)</i></td><td>11.0</td><td>distro</td><td>second simulator in the regression</td></tr>
+<tr><td>Spike <i>(optional)</i></td><td>1.1.1-dev</td><td>github.com/riscv-software-src/riscv-isa-sim</td><td>lock-step ISA verification</td></tr>
+<tr><td>Digilent Adept runtime / FTDI drivers</td><td>any recent</td><td>digilent.com</td><td>JTAG-HS2 probe access</td></tr>
+</table>
+<p>Set the toolchain paths in <code>soc/Makefile</code> (<code>TOOLS_PATH</code>) if your installation
+differs; every Make recipe prefixes <code>PATH</code> with it. <code>make -C soc check-tools</code>
+reports what is found. The riscv-arch-test suite is vendored under
+<code>soc/third_party/</code> — no download needed.</p>
+
+<h2>4. Quick start: from sources to a running application</h2>
+<pre>
+# 1. Build the debug-enabled bitstream with the CRC flash boot ROM baked in
+make -C soc fpga-freertos-demo-flash-debug-bit
+
+# 2. Configure the FPGA (onboard USB-JTAG)
+make -C soc fpga-pynq-z2-program
+
+# 3. Build the FreeRTOS demo flash image and program it into the SPI NOR (HS2)
+make -C soc fpga-freertos-demo-flash-image
+make -C soc fpga-freertos-demo-flash-program
+
+# 4. Cold-boot by re-configuring the FPGA, and watch the console
+make -C soc fpga-pynq-z2-program
+#    /dev/ttyUSB0 @ 115200: "BOOT: XIP x4", "BOOT: CRC OK", FreeRTOS ticks + RX echo
+</pre>
+<p>Every step is detailed in chapters 7–10. The same flow with
+<code>fpga-coremark-tcm-flash-image</code>/<code>-program</code> runs CoreMark instead.</p>
+
+<h2 class="pagebreak">5. System architecture and memory map</h2>
+<figure>
+  <img src="figures/fig1_soc_block.svg" alt="SoC block diagram">
+  <figcaption>Figure 2 — M32 SoC block diagram on PYNQ-Z2.</figcaption>
+</figure>
+<p>The core fetches through a word-granular prefetch buffer that hides memory
+latency and accepts predicted-branch-target prefetch hints. Instruction fetch
+and data access decode locally to ITCM/DTCM (1-cycle) and to the debug module
+before touching the bus.</p>
+<p>The AXI4-Lite bus is a <b>two-level architecture</b>:</p>
+<ul>
+  <li><b>Layer 1 — master arbitration.</b> The LSU (D-side) master and the
+      debug module's system-bus-access (SBA) master are arbitrated by
+      <code>axi_master_arb</code> into a single bus master. The instruction side has
+      its own read-only AXI adapter which does not enter this arbiter: it joins
+      dedicated 2×1 <b>read arbiters placed in front of the boot ROM, the BRAM
+      and the XIP window</b>, so instruction fetch never contends with data
+      traffic anywhere except at those slaves — and code can execute directly
+      from XIP flash (slowly).</li>
+  <li><b>Layer 2 — address decode.</b> The arbitrated master feeds a decode
+      tree whose <b>first hop</b> splits out the high-speed memories
+      (ROM | BRAM | slow); the slow branch descends to sysctrl / peripherals /
+      XIP through a chain of decoders. Reads pass each hop combinationally;
+      writes pay one cycle per hop, which is why the fast memories sit first.
+      Unmapped addresses return DECERR and trap as access faults.</li>
+</ul>
+<p>The 125&nbsp;MHz board oscillator is converted to the 50&nbsp;MHz fabric clock by an
+MMCM; <code>btn[0]</code> is the board-level reset.</p>
+
+<figure>
+  <img src="figures/fig2_memory_map.svg" alt="memory map">
+  <figcaption>Figure 3 — Physical address map.</figcaption>
+</figure>
+
+<table>
+<tr><th>Region</th><th>Base</th><th>Size</th><th>Notes</th></tr>
+<tr><td>Debug module</td><td><code>0x0000_0000</code></td><td>4&nbsp;KiB</td><td>debug ROM entry <code>0x800</code>; only relevant to the debugger</td></tr>
+<tr><td>CLINT</td><td><code>0x0200_0000</code></td><td>64&nbsp;KiB</td><td>SiFive-style <code>msip</code>/<code>mtimecmp</code>/<code>mtime</code></td></tr>
+<tr><td>PLIC</td><td><code>0x0c00_0000</code></td><td>16&nbsp;MiB</td><td>32 sources, one M-mode context; UART = source 1</td></tr>
+<tr><td>UART16550</td><td><code>0x1000_0000</code></td><td>4&nbsp;KiB</td><td>word-strided registers (reg-shift = 2)</td></tr>
+<tr><td>GPIO</td><td><code>0x1000_1000</code></td><td>4&nbsp;KiB</td><td>OUT/OE/IN</td></tr>
+<tr><td>SPI flash controller</td><td><code>0x1000_2000</code></td><td>4&nbsp;KiB</td><td>manual SPI + XIP width control</td></tr>
+<tr><td>SPI flash XIP</td><td><code>0x2000_0000</code></td><td>16&nbsp;MiB</td><td>read-only window; data reads and instruction fetch (executable, slow)</td></tr>
+<tr><td>Boot ROM</td><td><code>0x8000_0000</code></td><td>8&nbsp;KiB</td><td>reset vector; CRC flash boot loader</td></tr>
+<tr><td>ITCM</td><td><code>0x8001_0000</code></td><td>16&nbsp;KiB</td><td>1-cycle; D-side has priority on the shared port</td></tr>
+<tr><td>DTCM</td><td><code>0x8002_0000</code></td><td>16&nbsp;KiB</td><td>1-cycle data memory (default stack)</td></tr>
+<tr><td>BRAM</td><td><code>0x8004_0000</code></td><td>256&nbsp;KiB</td><td>AXI; app payload convention <code>0x8004_2000</code></td></tr>
+</table>
+<p>Unmapped AXI addresses return DECERR and trap as access faults. All BSP code
+uses <code>sw/sdk/bsp/include/memory_map.h</code> for these constants.</p>
+
+<h2>6. Peripheral programming guide</h2>
+
+<h3>6.1 UART 16550 (console)</h3>
+<p>A standard 16550A with 16-byte RX/TX FIFOs. Registers are on 32-bit word
+boundaries (address = base + 4×index). Default rate after reset is
+115200&nbsp;8N1; baud = 50&nbsp;MHz / (16 × divisor).</p>
+<table>
+<tr><th>Offset</th><th>DLAB=0</th><th>DLAB=1</th><th>Notes</th></tr>
+<tr><td>+0x00</td><td>RBR (rd) / THR (wr)</td><td>DLL</td><td>data / divisor low</td></tr>
+<tr><td>+0x04</td><td>IER</td><td>DLM</td><td>interrupt enable / divisor high</td></tr>
+<tr><td>+0x08</td><td>IIR (rd) / FCR (wr)</td><td>—</td><td>FIFO control</td></tr>
+<tr><td>+0x0C</td><td colspan="2">LCR</td><td>bit7 = DLAB</td></tr>
+<tr><td>+0x10</td><td colspan="2">MCR</td><td></td></tr>
+<tr><td>+0x14</td><td colspan="2">LSR</td><td>bit0 RX ready, bit5 THR empty</td></tr>
+<tr><td>+0x18</td><td colspan="2">MSR</td><td></td></tr>
+<tr><td>+0x1C</td><td colspan="2">SCR</td><td>scratch</td></tr>
+</table>
+<pre>
+#define UART ((volatile unsigned int *)M32_UART16550_BASE)
+static void uart_putc(char c) {
+    while ((UART[5] &amp; 0x20u) == 0) { }   /* LSR.THRE */
+    UART[0] = (unsigned char)c;
+}
+static int uart_getc_nonblock(void) {
+    return (UART[5] &amp; 0x01u) ? (int)(UART[0] &amp; 0xff) : -1;
+}
+</pre>
+<p>The UART interrupt (RX data / THR empty per IER) is PLIC source 1.</p>
+
+<h3>6.2 GPIO</h3>
+<table>
+<tr><th>Offset</th><th>Register</th><th>Description</th></tr>
+<tr><td>+0x0</td><td>OUT</td><td>output value</td></tr>
+<tr><td>+0x4</td><td>OE</td><td>output enable (1 = drive)</td></tr>
+<tr><td>+0x8</td><td>IN</td><td>synchronized input</td></tr>
+</table>
+<p>Board mapping: <code>led[3:0] = OE[3:0] &amp; OUT[3:0]</code>;
+<code>IN = {2'b00, btn[3:0], sw[1:0]}</code>. Note <code>btn[0]</code> doubles as the
+board reset.</p>
+
+<h3>6.3 CLINT (timer and software interrupt)</h3>
+<p><code>mtime</code> increments at the 50&nbsp;MHz core clock. Writing
+<code>mtimecmp</code> (low word first with high word at <code>0xffff_ffff</code>, then high)
+schedules the machine timer interrupt (MTIP); <code>msip</code> bit&nbsp;0 raises the
+software interrupt (MSIP).</p>
+<pre>
+#define CLINT ((volatile unsigned int *)M32_CLINT_BASE)
+unsigned long long now  = clint_mtime();               /* 0xbff8/0xbffc pair */
+clint_set_mtimecmp(now + 50000000ull / 1000);          /* 1 ms tick */
+csr_set(mie,  MIE_MTIE);  csr_set(mstatus, MSTATUS_MIE);
+</pre>
+<p>The BSP header <code>clint.h</code> provides these helpers; the FreeRTOS port uses
+them for the scheduler tick.</p>
+
+<h3>6.4 PLIC (external interrupts)</h3>
+<p>Standard RISC-V PLIC, 32 sources, one machine-mode context. Usage sequence:</p>
+<ol>
+  <li>Set source priority: <code>PLIC[4×src]</code> = 1..7 (0 disables).</li>
+  <li>Enable the source: enable bitmap at <code>+0x2000</code>.</li>
+  <li>Set the context threshold at <code>+0x20_0000</code> (0 = accept all).</li>
+  <li>Enable <code>mie.MEIE</code> and <code>mstatus.MIE</code>.</li>
+  <li>In the handler: <code>claim = PLIC[+0x20_0004]</code>, service it, write the
+      same ID back to complete.</li>
+</ol>
+<p><code>sw/sdk/bsp/src/plic_isr.c</code> implements this dispatch for FreeRTOS
+applications (see the <code>freertos_demo</code> UART RX echo task for a worked
+example).</p>
+
+<h3>6.5 SPI flash controller and XIP window</h3>
+<table>
+<tr><th>Offset</th><th>Register</th><th>Description</th></tr>
+<tr><td>+0x0</td><td>ctrl</td><td>[15:0] SPI half-period divider (reset 4); [17:16] XIP width: 0 = x1 (cmd 0x03), 1 = dual (0x3B), 2 = quad (0x6B); bit18 = 1-bit fast-read (0x0B)</td></tr>
+<tr><td>+0x4</td><td>status</td><td>bit0 CS asserted, bit1 SPI busy, bit2 MMIO byte done, bit3 RX byte valid</td></tr>
+<tr><td>+0x8</td><td>txrx</td><td>write = send one byte (manual mode), read = last received byte</td></tr>
+<tr><td>+0xC</td><td>cs</td><td>bit0 manual chip-select</td></tr>
+</table>
+<p>The XIP window (<code>0x2000_0000</code>, read-only) issues the configured read
+command transparently and streams sequential words without re-sending
+command/address. Instruction fetch from the window is supported — code can
+execute in place directly from flash (slow, but the sequential stream-hit and
+the core's prefetch buffer keep linear code usable). Command and address phases are always 1-bit; only data widens
+to x2/x4. Programming/erase of the flash device is done with manual
+<code>txrx</code>/<code>cs</code> transactions (see the flash programmer stub used by
+<code>soc/scripts/m32_flash_program.py</code>), or from the host over JTAG (chapter 10).</p>
+
+<h3>6.6 Interrupt and trap summary</h3>
+<ul>
+  <li><code>mtvec</code> — direct (MODE=0) and vectored (MODE=1) are supported; the
+      MODE field is WARL over {0,1} with Spike-compatible legalization (bit 1 is
+      dropped: writing 2 reads back 0, writing 3 reads back 1). In vectored mode
+      interrupts enter <code>BASE + 4&#215;cause</code> (MSI +0x0C, MTI +0x1C, MEI +0x2C)
+      while synchronous exceptions always enter BASE. The SDK's crt0/BSP installs
+      a direct-mode core-dump trap handler by default, and FreeRTOS apps install
+      the kernel handler (direct mode) before starting the scheduler.</li>
+  <li>Machine interrupts: MSIP (CLINT msip), MTIP (CLINT mtimecmp), MEIP (PLIC).</li>
+  <li>On a fatal trap the BSP prints a register/CSR core dump on the UART
+      (<code>bsp/src/core_dump.c</code>) and parks the hart.</li>
+</ul>
+
+<h2 class="pagebreak">7. Building the PYNQ-Z2 bitstream</h2>
+<p>The Vivado flow is fully scripted (<code>soc/fpga/pynq_z2/build.tcl</code>). The boot-ROM
+contents are baked into the bitstream from a hex file selected by the make target.
+The standard delivery configuration — CRC flash boot ROM + RISC-V debug module —
+is built with:</p>
+<pre>
+make -C soc fpga-freertos-demo-flash-debug-bit
+# equivalent to: fpga-pynq-z2-bit with
+#   FPGA_ROM_INIT_HEX = build/sw/m32_crc_flash_boot.hex  (CRC flash boot ROM)
+#   M32_PYNQ_Z2_ENABLE_DEBUG = 1                          (debug module in fabric)
+</pre>
+<p>Outputs in <code>soc/build/fpga/pynq_z2/</code>:</p>
+<ul>
+  <li><code>m32_pynq_z2.bit</code> — the bitstream;</li>
+  <li><code>timing_summary.rpt</code>, <code>utilization.rpt</code>, <code>drc.rpt</code> — sign-off reports;</li>
+  <li><code>routed.dcp</code> — routed checkpoint.</li>
+</ul>
+<p>Expected results at 50&nbsp;MHz: timing met (recent builds close with WNS in the
+0.02–0.2&nbsp;ns range — the flow already uses timing-driven placement/routing
+directives), 0 DRC errors, ≈15% LUT / ≈5% FF / ≈52% BRAM utilization.
+A full build takes roughly 10–30 minutes depending on the host.</p>
+<div class="note">Other ROM choices: <code>make -C soc fpga-pynq-z2-bit FPGA_FW=&lt;fw&gt;</code>
+bakes any firmware from <code>sw/firmware/</code> (e.g. <code>uart_hello</code>) instead of the
+flash boot loader — useful for board bring-up. Add
+<code>M32_PYNQ_Z2_ENABLE_DEBUG=1</code> to keep the debug module.</div>
+
+<h2>8. Programming the bitstream</h2>
+<pre>
+make -C soc fpga-pynq-z2-program
+</pre>
+<p>This opens Vivado's hardware server and configures the XC7Z020 through the
+board's <b>onboard USB-JTAG</b> (the HS2 probe cannot load bitstreams).
+Configuration is also the standard way to <b>cold boot</b> the SoC: it resets the
+fabric, the boot ROM re-probes the flash and boots the image found there.
+After programming, the console on <code>/dev/ttyUSB0</code> shows the boot banner
+within a second.</p>
+
+<h2>9. Software development kit (SDK)</h2>
+<h3>9.1 Layout and build model</h3>
+<p>An SDK application is a directory under <code>sw/sdk/app/</code> with a 4-line
+Makefile; everything else (crt0, BSP, linker script, image packing) comes from
+<code>sw/sdk/mk/m32_sdk.mk</code>:</p>
+<pre>
+# sw/sdk/app/hello_sdk/Makefile
+APP  := hello_sdk
+SRCS := main.c
+M32_SDK := $(abspath ../..)
+include $(M32_SDK)/mk/m32_sdk.mk
+
+# build:            make -C sw/sdk/app/hello_sdk build       -&gt; hello_sdk.elf/.map
+# flash image:      make -C sw/sdk/app/hello_sdk image       -&gt; hello_sdk.bin (CRC v3)
+</pre>
+<table>
+<tr><th>Variable</th><th>Meaning</th></tr>
+<tr><td><code>APP</code>, <code>SRCS</code>, <code>INCLUDES</code></td><td>application name, sources, extra include flags</td></tr>
+<tr><td><code>USE_FREERTOS=1</code></td><td>link the vendored FreeRTOS kernel + M32 port glue (heap_4, RISC-V port, PLIC dispatch, hooks)</td></tr>
+<tr><td><code>SDK_LD</code></td><td>linker script; default <code>sw/sdk/ld/m32_freertos.ld</code> (code in BRAM @0x8004_2000, data DTCM, ISR/vector code ITCM). Point it at a TCM-resident script (see <code>app/coremark/m32_coremark_tcm.ld</code>) for maximum performance</td></tr>
+<tr><td><code>SDK_EXTRA_SRCS</code></td><td>additional BSP/runtime sources</td></tr>
+</table>
+<p>All SDK code is compiled with
+<code>-march=rv32im_zce_zicsr_zifencei -mabi=ilp32 -Os</code>; prologue/epilogue use
+Zcmp push/pop, so binaries require the delivered core (or any Zce-capable
+RV32). The BSP always links a UART core-dump trap handler.</p>
+
+<h3>9.2 BSP API summary (<code>sw/sdk/bsp/include/</code>)</h3>
+<table>
+<tr><th>Header</th><th>Contents</th></tr>
+<tr><td><code>memory_map.h</code></td><td>all base addresses and sizes used in this manual</td></tr>
+<tr><td><code>csr.h</code></td><td><code>read/write/set/clear_csr</code> macros, mie/mstatus bits</td></tr>
+<tr><td><code>clint.h</code></td><td>mtime/mtimecmp/msip helpers</td></tr>
+<tr><td><code>plic_isr.h</code></td><td>PLIC init/enable/claim dispatch, ISR registration</td></tr>
+<tr><td><code>core_dump.h</code></td><td>fatal-trap register dump facility</td></tr>
+</table>
+
+<h3>9.3 FreeRTOS</h3>
+<p>The FreeRTOS kernel (MIT license) is vendored at <code>sw/sdk/freertos/kernel</code>
+with the M32 configuration in <code>sw/sdk/freertos/config/</code>. The stock RISC-V
+port is used unmodified (mtime/mtimecmp from the CLINT, <code>mhartid</code>-based).
+An application enables it with <code>USE_FREERTOS=1</code>, installs
+<code>freertos_risc_v_trap_handler</code> into <code>mtvec</code> before
+<code>vTaskStartScheduler()</code>, and registers PLIC ISRs through the BSP. See
+<code>app/freertos_demo</code> (tasks + CLINT tick + UART RX interrupt echo),
+<code>app/freertos_tick</code>, and <code>app/freertos_fault</code>.</p>
+
+<h3>9.4 CoreMark and Dhrystone</h3>
+<p><code>app/coremark</code> is the EEMBC CoreMark 1.0 port (UART reporting, mcycle
+timing, <code>ITERATIONS</code> configurable). Two layouts are provided: BRAM-resident
+and TCM-resident (<code>m32_coremark_tcm.ld</code>). Reference results: chapter 13.
+Dhrystone lives in <code>sw/benchmarks</code> with its own flash targets
+(<code>fpga-dhrystone-*</code>).</p>
+
+<h2 class="pagebreak">10. Flash boot images and flashing applications</h2>
+<h3>10.1 Boot flow and image format</h3>
+<figure>
+  <img src="figures/fig3_boot_flow.svg" alt="boot flow">
+  <figcaption>Figure 4 — CRC flash boot ROM flow.</figcaption>
+</figure>
+<p>At reset the boot ROM probes the fastest working XIP read width
+(quad → dual → single, verified by reading the header magic), validates the
+image header and its CRC-32, copies each segment to its destination (ITCM,
+DTCM, BRAM), zero-fills <code>.bss</code> segments, sets the stack pointer and jumps
+to the entry point. Failures print a reason on the UART and park with a
+diagnostic code in <code>t1</code>/GPIO.</p>
+<figure>
+  <img src="figures/fig5_flash_image.svg" alt="flash image format">
+  <figcaption>Figure 5 — Flash image format (header v3).</figcaption>
+</figure>
+<p>Images are produced from ELF by <code>soc/scripts/m32_make_flash_image.py</code>
+(<code>--copy-sections</code> per load segment, <code>--zero-section .bss</code>,
+<code>--no-crc</code> for negative tests). SDK apps get this via
+<code>make image</code>; the canned SoC targets below wrap it end-to-end.</p>
+
+<h3>10.2 Programming the SPI flash</h3>
+<pre>
+# generic: any image at any offset (HS2 + OpenOCD, hart is halted automatically)
+make -C soc fpga-flash-program FLASH_BIN=path/to/app.bin FLASH_OFFSET=0x0
+
+# canned end-to-end targets (build image + program at offset 0):
+make -C soc fpga-freertos-demo-flash-image  fpga-freertos-demo-flash-program
+make -C soc fpga-coremark-tcm-flash-image   fpga-coremark-tcm-flash-program   COREMARK_ITERATIONS=3000
+make -C soc fpga-coremark-flash-image       fpga-coremark-flash-program       # BRAM-resident variant
+make -C soc fpga-freertos-demo-flash-badcrc-image fpga-freertos-demo-flash-badcrc-program  # negative test
+</pre>
+<p>The programmer (<code>soc/scripts/m32_flash_program.py</code>) halts the hart over
+the HS2 debug link, disables machine interrupts, loads a small RAM stub, streams
+the image over SBA, programs/verifies the flash through the SPI controller and
+reports <code>PASS: SPI flash programmed and verified</code>. Reconfigure the FPGA
+(<code>fpga-pynq-z2-program</code>) to cold-boot into the new image.</p>
+<div class="note">The board has no dedicated SoC reset button usable for reboot
+(<code>btn[0]</code> resets the clock/fabric); re-programming the bitstream is the
+supported cold-boot method.</div>
+
+<h2>11. Debugging with OpenOCD and GDB</h2>
+<figure>
+  <img src="figures/fig4_debug_topology.svg" alt="debug topology">
+  <figcaption>Figure 6 — Debug and bring-up topology.</figcaption>
+</figure>
+
+<h3>11.1 Starting the debug link</h3>
+<pre>
+# probe check (prints the DM status, then exits)
+openocd -f soc/scripts/openocd_hs2_m32_riscv.cfg -c "init; shutdown"
+
+# GDB server (leave running): GDB on :3333, telnet monitor on :4444
+openocd -f soc/scripts/openocd_hs2_m32_riscv.cfg
+</pre>
+<p>Requires the debug-enabled bitstream (chapter 7). The RISC-V debug module
+implements halt/resume/single-step, abstract GPR/CSR access, system-bus access
+(SBA) for memory, and two hardware trigger units (instruction address match)
+usable as hardware breakpoints.</p>
+
+<h3>11.2 A typical GDB session</h3>
+<pre>
+riscv-none-elf-gdb sw/sdk/app/hello_sdk/hello_sdk.elf
+(gdb) target extended-remote :3333
+(gdb) monitor reset halt          # or: monitor halt   (halt a running system)
+(gdb) info registers              # GPRs + pc via abstract access
+(gdb) x/8wx 0x80042000            # memory through SBA
+(gdb) load                        # download the ELF into ITCM/DTCM/BRAM
+(gdb) hbreak main                 # hardware breakpoint (2 triggers available)
+(gdb) continue
+(gdb) stepi / next / backtrace / print var
+</pre>
+<ul>
+  <li><b>Software breakpoints</b> (<code>break</code>) work in RAM regions
+      (ITCM/DTCM/BRAM) via ebreak patching; use <code>hbreak</code> for XIP/ROM code.</li>
+  <li><b>Loading code</b>: <code>load</code> writes through SBA; loading into ITCM while
+      the hart is halted is the fastest debug iteration loop (no flash cycle).</li>
+  <li><b>CSR access</b>: <code>info registers mstatus</code>, <code>p/x $mcause</code> etc. work
+      through abstract CSR reads.</li>
+  <li>The <b>telnet monitor</b> (<code>telnet localhost 4444</code>) accepts raw OpenOCD
+      commands (<code>halt</code>, <code>resume</code>, <code>reg pc</code>, <code>mdw 0x80040000</code>).</li>
+</ul>
+
+<h3>11.3 Caveats and recovery</h3>
+<div class="warn">
+<ul>
+  <li>Halting a <b>free-running application</b> that services live interrupts
+      perturbs it (missed interrupts are not replayed); expect application-level
+      effects after resume. For non-intrusive profiling prefer short halts and
+      be aware the app may need a restart afterwards.</li>
+  <li>If a previous debug/flash session was interrupted, the hart can be left in
+      a state where it cannot halt (<code>dmstatus</code> reports running with halt
+      timeout). <b>Recovery: re-program the bitstream</b> (cold boot), then retry.</li>
+  <li>Flash programming intentionally clears <code>mstatus.MIE</code>/<code>mie</code>
+      before running its stub; after programming, cold-boot rather than resuming
+      the old application.</li>
+  <li>Do not run two OpenOCD instances or mix Vivado hw_server access to the HS2
+      cable; the onboard USB-JTAG (bitstream) and HS2 (RISC-V) chains are
+      independent and can be used concurrently.</li>
+</ul>
+</div>
+
+<h2>12. Simulation and regression</h2>
+<pre>
+make -C soc lint          # Verilator lint of all RTL
+make -C soc regress       # full regression: unit + ISA + compliance + arch-test
+                          #   + SoC firmware + AXI + CRC-boot (Icarus + Verilator)
+make -C soc test-spike-lockstep{,-csr,-mc}   # Spike lock-step retire comparison
+make -C soc bench-coremark-smoke-verilator   # CoreMark in the full AXI SoC sim
+</pre>
+<p>The testbench <code>tb_m32_soc_axi_uart</code> can preload ITCM/DTCM/BRAM hex images
+(<code>+itcm_hex=… +dtcm_hex=… +data_hex=…</code>) and includes an SPI-NOR model, so the
+entire CRC flash boot path is regression-covered
+(<code>make -C soc test-crc-boot-verilator</code>).</p>
+
+<h2>13. Benchmarks and performance</h2>
+<p>CoreMark was measured in three memory layouts (all 3000 iterations,
+validated, 50&nbsp;MHz, same instruction count per iteration). The
+corresponding flash-image targets are
+<code>fpga-coremark-tcm-flash-image</code>,
+<code>fpga-coremark-itcm-bram-flash-image</code> and
+<code>fpga-coremark-flash-image</code>.</p>
+<table>
+<tr><th>Layout</th><th><code>.text</code></th><th>data / stack</th><th>Board CPI</th><th>CoreMark/MHz</th><th>iters/s</th><th>Simulator CPI</th></tr>
+<tr><td><b>TCM</b></td><td>ITCM</td><td>DTCM</td><td><b>1.577</b></td><td><b>2.188</b></td><td>109.4</td><td>1.577</td></tr>
+<tr><td><b>Mixed</b></td><td>ITCM</td><td>BRAM</td><td>1.913</td><td>1.803</td><td>90.2</td><td>1.865</td></tr>
+<tr><td><b>BRAM</b></td><td>BRAM</td><td>BRAM</td><td>2.224</td><td>1.552</td><td>77.6</td><td>2.176</td></tr>
+</table>
+<p>Reading the deltas: moving data/stack from DTCM to BRAM costs about
++0.29&nbsp;CPI and moving instruction fetch from ITCM to BRAM about
++0.31&nbsp;CPI, so the two AXI paths contribute nearly equally. The
+board-vs-simulator offset (+0.048&nbsp;CPI) appears only in layouts that touch
+BRAM and is identical across them. Note the BRAM app region usable by the
+linker is 56&nbsp;KiB (64&nbsp;KiB decode window minus the 8&nbsp;KiB payload
+offset) — see <code>m32_coremark_itcm_bram.ld</code>.</p>
+<table>
+<tr><th>Other results</th><th>Value</th><th>Notes</th></tr>
+<tr><td>Branch prediction</td><td>+14.9% CoreMark vs. predictor-off</td><td>BTB + 2-bit counters + target prefetch</td></tr>
+</table>
+<p>Both figures were measured with the delivered bitstream configuration
+(debug module enabled) and match the cycle-accurate Verilator model exactly.
+The port prints <code>Perf: cycles=… instret=… CPI=…</code> from mcycle/minstret after
+each run for independent verification.</p>
+
+<h2>14. Troubleshooting</h2>
+<table>
+<tr><th>Symptom</th><th>Likely cause / action</th></tr>
+<tr><td>No UART output after configuration</td><td>Check dongle wiring TX=Y18/RX=Y19 and 115200 8N1; confirm the bitstream contains the intended boot ROM (the plain <code>fpga-pynq-z2-bit</code> default ROM prints <code>M32 SoC</code> only).</td></tr>
+<tr><td><code>BOOT: CRC FAIL</code></td><td>Flash content corrupt or stale — reprogram the image; this is also the expected result of the <code>badcrc</code> negative test.</td></tr>
+<tr><td><code>BOOT: BAD MAGIC</code></td><td>No valid image at flash offset 0 — program one (chapter 10).</td></tr>
+<tr><td>Flash programming fails in <code>m32_halt</code></td><td>Hart wedged by an interrupted session — re-program the bitstream (cold boot) and retry; prefer flashing while the application is idle.</td></tr>
+<tr><td>OpenOCD cannot find the HS2 / examine fails</td><td>Check the HS2 is on the PMOD JTAG pins, the bitstream was built with <code>ENABLE_DEBUG=1</code>, and no other process holds the FTDI device.</td></tr>
+<tr><td>Benchmark slower than the numbers in chapter 13</td><td>Verify which image is actually in flash (TCM vs BRAM layout — iters/s ≈ 109 vs ≈ 74) and that the code/data really reside in the TCMs (linker script).</td></tr>
+<tr><td>Vivado timing failure after RTL edits</td><td>The 50 MHz closure margin is small by design; re-run the provided build.tcl (it already enables the aggressive impl directives) before changing RTL.</td></tr>
+</table>
+
+<h2>15. License</h2>
+<p>Copyright © 2026 WiSilicon. The M32 RTL, SDK, scripts and this manual are
+licensed under the <b>Apache License, Version 2.0</b> — see <code>LICENSE</code> at the
+package root. Third-party components retain their own licenses (see
+<code>NOTICE</code>): the FreeRTOS kernel (MIT), the EEMBC CoreMark benchmark
+(EEMBC license, original Apache-2.0 code base) and riscv-arch-test.</p>
+
+<footer>M32 SoC User Manual — English edition. Generated from
+<code>soc/docs/manual/m32_user_manual_en.html</code>. © 2026 WiSilicon, Apache-2.0.</footer>
+
+</body>
+</html>

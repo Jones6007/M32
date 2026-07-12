@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="850" viewBox="0 0 880 850" font-family="Helvetica,Arial,sans-serif">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#444"/>
+    </marker>
+    <marker id="arrp" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#ad1457"/>
+    </marker>
+  </defs>
+  <style>
+    .box   { fill:#eef3fa; stroke:#3a5f8a; stroke-width:1.5; }
+    .core  { fill:#e8f5e9; stroke:#2e7d32; stroke-width:1.8; }
+    .dbg   { fill:#fff3e0; stroke:#b26a00; stroke-width:1.5; }
+    .mem   { fill:#f3e5f5; stroke:#6a1b9a; stroke-width:1.5; }
+    .ext   { fill:#ffffff; stroke:#888; stroke-width:1.3; stroke-dasharray:5 3; }
+    .bus   { fill:#e3f2fd; stroke:#1565c0; stroke-width:1.8; }
+    .bus2  { fill:#e1f5fe; stroke:#0277bd; stroke-width:1.8; }
+    .arb   { fill:#fce4ec; stroke:#ad1457; stroke-width:1.3; }
+    .t     { font-size:13px; fill:#222; }
+    .ts    { font-size:11px; fill:#444; }
+    .tt    { font-size:14px; font-weight:bold; fill:#111; }
+    .w     { stroke:#444; stroke-width:1.4; fill:none; marker-end:url(#arr); }
+    .wi    { stroke:#ad1457; stroke-width:1.4; fill:none; marker-end:url(#arrp); }
+    .w2    { stroke:#444; stroke-width:1.4; fill:none; }
+  </style>
+
+  <!-- Clocking -->
+  <rect class="ext" x="20" y="20" width="150" height="46" rx="4"/>
+  <text class="ts" x="95" y="38" text-anchor="middle">sysclk 125 MHz</text>
+  <text class="ts" x="95" y="54" text-anchor="middle">MMCM &#8594; clk 50 MHz</text>
+
+  <!-- Core -->
+  <rect class="core" x="230" y="20" width="330" height="150" rx="6"/>
+  <text class="tt" x="395" y="42" text-anchor="middle">m32_core &#8212; RV32IM + Zicsr/Zifencei + Zce</text>
+  <rect class="box" x="250" y="56" width="88" height="40" rx="4"/>
+  <text class="t" x="294" y="80" text-anchor="middle">IF</text>
+  <rect class="box" x="352" y="56" width="88" height="40" rx="4"/>
+  <text class="t" x="396" y="80" text-anchor="middle">ID-EX</text>
+  <rect class="box" x="454" y="56" width="88" height="40" rx="4"/>
+  <text class="t" x="498" y="80" text-anchor="middle">WB / retire</text>
+  <line class="w" x1="338" y1="76" x2="352" y2="76"/>
+  <line class="w" x1="440" y1="76" x2="454" y2="76"/>
+  <rect class="box" x="250" y="112" width="140" height="42" rx="4"/>
+  <text class="ts" x="320" y="129" text-anchor="middle">BTB 64 + 2-bit BHT</text>
+  <text class="ts" x="320" y="144" text-anchor="middle">target prefetch hint</text>
+  <rect class="box" x="404" y="112" width="138" height="42" rx="4"/>
+  <text class="ts" x="473" y="129" text-anchor="middle">MUL / DIV (radix-4)</text>
+  <text class="ts" x="473" y="144" text-anchor="middle">Zcmp / Zcmt FSMs</text>
+
+  <!-- Debug -->
+  <rect class="dbg" x="620" y="20" width="240" height="150" rx="6"/>
+  <text class="tt" x="740" y="42" text-anchor="middle">RISC-V Debug v0.13.2</text>
+  <rect class="box" x="638" y="56" width="90" height="40" rx="4"/>
+  <text class="t" x="683" y="80" text-anchor="middle">JTAG DTM</text>
+  <rect class="box" x="748" y="56" width="94" height="40" rx="4"/>
+  <text class="t" x="795" y="80" text-anchor="middle">DM @0x0</text>
+  <line class="w" x1="728" y1="76" x2="748" y2="76"/>
+  <text class="ts" x="740" y="120" text-anchor="middle">halt / resume / abstract access</text>
+  <text class="ts" x="740" y="138" text-anchor="middle">system-bus access (SBA)</text>
+  <line class="w" x1="620" y1="90" x2="560" y2="90"/>
+
+  <!-- ifetch path -->
+  <rect class="box" x="230" y="210" width="180" height="52" rx="4"/>
+  <text class="t" x="320" y="231" text-anchor="middle">ifetch prefetch buffer</text>
+  <text class="ts" x="320" y="248" text-anchor="middle">word FIFO + redirect</text>
+  <line class="w" x1="320" y1="170" x2="320" y2="210"/>
+
+  <!-- LSU -->
+  <rect class="box" x="450" y="210" width="110" height="52" rx="4"/>
+  <text class="t" x="505" y="241" text-anchor="middle">LSU</text>
+  <line class="w" x1="505" y1="170" x2="505" y2="210"/>
+
+  <!-- TCMs -->
+  <rect class="mem" x="20" y="210" width="180" height="52" rx="4"/>
+  <text class="t" x="110" y="231" text-anchor="middle">ITCM 16 KiB @0x8001_0000</text>
+  <text class="ts" x="110" y="248" text-anchor="middle">1-cycle, I-fetch + D-port</text>
+  <line class="w" x1="230" y1="236" x2="200" y2="236"/>
+  <rect class="mem" x="20" y="286" width="180" height="52" rx="4"/>
+  <text class="t" x="110" y="307" text-anchor="middle">DTCM 16 KiB @0x8002_0000</text>
+  <text class="ts" x="110" y="324" text-anchor="middle">1-cycle data RAM</text>
+  <line class="w" x1="450" y1="262" x2="450" y2="312" />
+  <line class="w" x1="450" y1="312" x2="200" y2="312"/>
+
+  <!-- I-side AXI adapter -->
+  <rect class="box" x="230" y="300" width="180" height="50" rx="4"/>
+  <text class="t" x="320" y="321" text-anchor="middle">I-fetch AXI adapter</text>
+  <text class="ts" x="320" y="338" text-anchor="middle">read-only master</text>
+  <line class="w" x1="320" y1="262" x2="320" y2="300"/>
+  <text class="ts" x="24" y="378" fill="#ad1457">I-side read-only path: joins the 2&#215;1 read</text>
+  <text class="ts" x="24" y="394" fill="#ad1457">arbiters at ROM / BRAM / XIP directly</text>
+  <text class="ts" x="24" y="410" fill="#ad1457">(bypasses both AXI layers; XIP is executable)</text>
+
+  <!-- BUS LAYER 1: master arbitration -->
+  <rect class="bus" x="450" y="380" width="410" height="52" rx="6"/>
+  <text class="tt" x="655" y="402" text-anchor="middle">AXI layer 1 &#8212; master arbitration</text>
+  <text class="ts" x="655" y="420" text-anchor="middle">axi_master_arb: LSU (D-side) &#8853; debug SBA &#8594; one bus master</text>
+  <line class="w" x1="505" y1="262" x2="505" y2="380"/>
+  <line class="w" x1="740" y1="170" x2="740" y2="380"/>
+  <text class="ts" x="762" y="300" text-anchor="middle">SBA master</text>
+
+  <!-- BUS LAYER 2 root: first hop -->
+  <rect class="bus2" x="450" y="472" width="410" height="52" rx="6"/>
+  <text class="tt" x="655" y="494" text-anchor="middle">AXI layer 2 &#8212; root decode (first hop)</text>
+  <text class="ts" x="655" y="512" text-anchor="middle">axi_root_decode: ROM | BRAM | slow subtree</text>
+  <line class="w" x1="655" y1="432" x2="655" y2="472"/>
+
+  <!-- fast memories directly on the first hop -->
+  <rect class="mem" x="20" y="452" width="150" height="70" rx="4"/>
+  <text class="t" x="95" y="472" text-anchor="middle">Boot ROM 8 KiB</text>
+  <text class="ts" x="95" y="488" text-anchor="middle">0x8000_0000</text>
+  <rect class="arb" x="34" y="496" width="122" height="18" rx="3"/>
+  <text class="ts" x="95" y="509" text-anchor="middle">2&#215;1 read arb</text>
+
+  <rect class="mem" x="240" y="452" width="150" height="70" rx="4"/>
+  <text class="t" x="315" y="472" text-anchor="middle">BRAM 256 KiB</text>
+  <text class="ts" x="315" y="488" text-anchor="middle">0x8004_0000</text>
+  <rect class="arb" x="254" y="496" width="122" height="18" rx="3"/>
+  <text class="ts" x="315" y="509" text-anchor="middle">2&#215;1 read arb</text>
+
+  <line class="w" x1="450" y1="487" x2="390" y2="487"/>
+  <line class="w2" x1="450" y1="498" x2="420" y2="498"/>
+  <line class="w2" x1="420" y1="498" x2="420" y2="540"/>
+  <line class="w2" x1="420" y1="540" x2="95" y2="540"/>
+  <line class="w" x1="95" y1="540" x2="95" y2="522"/>
+  <text class="ts" x="410" y="463" text-anchor="middle">fast: 1 hop</text>
+
+  <!-- slow subtree -->
+  <rect class="bus2" x="450" y="574" width="410" height="52" rx="6"/>
+  <text class="tt" x="655" y="596" text-anchor="middle">slow decode tree (second level)</text>
+  <text class="ts" x="655" y="614" text-anchor="middle">sysctrl / peripherals / XIP chain; unmapped &#8594; DECERR</text>
+  <line class="w" x1="655" y1="524" x2="655" y2="574"/>
+
+  <!-- slow devices row -->
+  <g>
+    <rect class="box" x="240" y="670" width="110" height="56" rx="4"/>
+    <text class="t" x="295" y="692" text-anchor="middle">UART 16550</text>
+    <text class="ts" x="295" y="710" text-anchor="middle">0x1000_0000</text>
+
+    <rect class="box" x="362" y="670" width="90" height="56" rx="4"/>
+    <text class="t" x="407" y="692" text-anchor="middle">GPIO</text>
+    <text class="ts" x="407" y="710" text-anchor="middle">0x1000_1000</text>
+
+    <rect class="box" x="464" y="670" width="90" height="56" rx="4"/>
+    <text class="t" x="509" y="692" text-anchor="middle">CLINT</text>
+    <text class="ts" x="509" y="710" text-anchor="middle">0x0200_0000</text>
+
+    <rect class="box" x="566" y="670" width="90" height="56" rx="4"/>
+    <text class="t" x="611" y="692" text-anchor="middle">PLIC</text>
+    <text class="ts" x="611" y="710" text-anchor="middle">0x0c00_0000</text>
+
+    <rect class="box" x="668" y="670" width="192" height="70" rx="4"/>
+    <text class="t" x="764" y="690" text-anchor="middle">SPI flash ctrl + XIP</text>
+    <text class="ts" x="764" y="706" text-anchor="middle">0x1000_2000 / 0x2000_0000</text>
+    <rect class="arb" x="700" y="712" width="128" height="18" rx="3"/>
+    <text class="ts" x="764" y="725" text-anchor="middle">XIP 2&#215;1 read arb</text>
+  </g>
+
+  <line class="w" x1="295" y1="646" x2="295" y2="670"/>
+  <line class="w" x1="407" y1="646" x2="407" y2="670"/>
+  <line class="w" x1="509" y1="646" x2="509" y2="670"/>
+  <line class="w" x1="611" y1="646" x2="611" y2="670"/>
+  <line class="w" x1="764" y1="646" x2="764" y2="670"/>
+  <line class="w2" x1="295" y1="646" x2="764" y2="646"/>
+  <line class="w2" x1="655" y1="626" x2="655" y2="646"/>
+
+  <!-- I-side direct joins to read arbiters -->
+  <line class="wi" x1="260" y1="350" x2="110" y2="494"/>
+  <line class="wi" x1="320" y1="350" x2="300" y2="494"/>
+  <line class="wi" x1="410" y1="330" x2="700" y2="716"/>
+
+  <!-- External devices -->
+  <rect class="ext" x="240" y="770" width="110" height="46" rx="4"/>
+  <text class="ts" x="295" y="789" text-anchor="middle">USB-UART dongle</text>
+  <text class="ts" x="295" y="805" text-anchor="middle">PMODA top row (Y18/Y19)</text>
+  <line class="w" x1="295" y1="726" x2="295" y2="770"/>
+
+  <rect class="ext" x="668" y="770" width="150" height="46" rx="4"/>
+  <text class="ts" x="743" y="789" text-anchor="middle">SPI NOR flash (Pmod SF3)</text>
+  <text class="ts" x="743" y="805" text-anchor="middle">PMODB</text>
+  <line class="w" x1="743" y1="740" x2="743" y2="770"/>
+
+  <rect class="ext" x="500" y="770" width="90" height="46" rx="4"/>
+  <text class="ts" x="545" y="789" text-anchor="middle">JTAG-HS2</text>
+  <text class="ts" x="545" y="805" text-anchor="middle">PMODA 7-10</text>
+  <line class="w2" x1="590" y1="782" x2="866" y2="782"/>
+  <line class="w2" x1="866" y1="782" x2="866" y2="76"/>
+  <line class="w" x1="866" y1="76" x2="842" y2="76"/>
+
+  <text class="ts" x="20" y="840">PYNQ-Z2 (XC7Z020), PL fabric @ 50 MHz. ITCM / DTCM / debug-module addresses decode locally ahead of the AXI bus.</text>
+</svg>
