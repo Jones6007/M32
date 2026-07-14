@@ -9,7 +9,7 @@
 #define PLIC_ENABLE    0x0c002000
 #define PLIC_THRESHOLD 0x0c200000
 #define PLIC_CLAIM     0x0c200004
-#define SIM_MAGIC      0x80040ff0
+#define SIM_MAGIC      0x10001010
 
 .section .text
 .globl _start

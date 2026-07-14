@@ -39,6 +39,10 @@ opt_design -directive Explore
 place_design -directive ExtraTimingOpt
 phys_opt_design -directive Explore
 route_design -directive AggressiveExplore
+# Vivado 2024.2's multithreaded post-route phys_opt_design segfaults on this
+# netlist; force single-threaded phys_opt for the recovery passes. It is slower
+# but reliable and reaches the same closure (setup WNS +0.003 ns).
+set_param general.maxThreads 1
 phys_opt_design -directive Explore
 # The 50 MHz closure margin is a few tens of ps and route-dominated; when a
 # build lands slightly negative, additional post-route phys_opt passes usually

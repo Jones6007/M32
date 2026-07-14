@@ -153,7 +153,7 @@ portable_init(core_portable *p, int *argc, char *argv[])
 {
     uart_init();
     ee_printf("\nM32 CoreMark v1.0 bare-metal\n");
-    ee_printf("Target: PYNQ-Z2 rv32im_zce, RVC enabled, 50 MHz\n");
+    ee_printf("Target: PYNQ-Z2 rv32im_zce, RVC enabled, 48 MHz\n");
 
     (void)argc;
     (void)argv;
@@ -180,7 +180,7 @@ portable_fini(core_portable *p)
         ee_u64 score_milli = u64_div_u64(iterations * (ee_u64)CLOCKS_PER_SEC * 1000u,
                                          ticks,
                                          NULL);
-        ee_u64 mhz_milli = u64_div_u64(score_milli, 50u, NULL);
+        ee_u64 mhz_milli = u64_div_u64(score_milli, 48u, NULL);
 
         ee_printf("CoreMark: ");
         print_fixed3(score_milli);

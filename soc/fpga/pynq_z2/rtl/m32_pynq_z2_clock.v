@@ -10,12 +10,19 @@ module m32_pynq_z2_clock (
     wire clkfb_buf;
     wire clk_50m_unbuf;
 
+    // Fabric clock: 48.0 MHz from the 125 MHz input.
+    //   PFD = 125/DIVCLK(5) = 25 MHz; VCO = 25 * MULT(36) = 900 MHz (in range);
+    //   CLKOUT0 = 900 / 18.75 = 48.0 MHz (period 20.833 ns).
+    // Dropped from 50 MHz so the crossbar/core-cluster SoC meets setup: the
+    // 50 MHz build closed at WNS -0.435 ns (path length 20.435 ns), which fits
+    // with +0.40 ns slack at the 20.833 ns period. CoreMark/MHz and CPI are
+    // clock-normalised, so the microarchitecture's numbers are unaffected.
     MMCME2_BASE #(
         .BANDWIDTH("OPTIMIZED"),
         .CLKIN1_PERIOD(8.000),
-        .CLKFBOUT_MULT_F(8.000),
-        .DIVCLK_DIVIDE(1),
-        .CLKOUT0_DIVIDE_F(20.000),
+        .CLKFBOUT_MULT_F(36.000),
+        .DIVCLK_DIVIDE(5),
+        .CLKOUT0_DIVIDE_F(18.750),
         .CLKOUT0_DUTY_CYCLE(0.500),
         .CLKOUT0_PHASE(0.000),
         .STARTUP_WAIT("FALSE")

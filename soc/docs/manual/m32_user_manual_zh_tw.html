@@ -83,7 +83,7 @@ RISC-V 機器模式 SoC。本交付包含完整 RTL、啟用 RISC-V 除錯模組
 <tr><td>除錯</td><td>RISC-V External Debug v0.13.2:JTAG DTM(PMOD 上的 Digilent HS2)、抽象 GPR/CSR 存取、系統匯流排存取(SBA)、2 個硬體觸發單元(trigger unit)、除錯 ROM 位於 <code>0x0000_0800</code></td></tr>
 <tr><td>記憶體</td><td>8&nbsp;KiB 開機 ROM、16&nbsp;KiB ITCM、16&nbsp;KiB DTCM(1 週期)、256&nbsp;KiB AXI BRAM、16&nbsp;MiB SPI-NOR XIP 視窗</td></tr>
 <tr><td>周邊</td><td>16550A UART、GPIO、CLINT、PLIC(32 個中斷來源)、支援 x1/x2/x4 XIP 的 SPI 快閃記憶體(flash)控制器</td></tr>
-<tr><td>效能</td><td>CoreMark/MHz = 2.570(TCM 常駐,於 PYNQ-Z2 @ 50&nbsp;MHz、<code>-O2</code>、3000 次迭代實測並驗證,CPI 1.342,128.5 iters/s)</td></tr>
+<tr><td>效能</td><td>CoreMark/MHz = 2.587(TCM 常駐,於 PYNQ-Z2 @ 48&nbsp;MHz、<code>-O2</code>、3000 次迭代實測並驗證,CPI 1.322,124.2 iters/s)</td></tr>
 <tr><td>驗證</td><td>Icarus + Verilator 迴歸測試、riscv-arch-test、Spike 鎖步(lock-step)退休指令比對、板上實機驗證</td></tr>
 </table>
 
@@ -526,9 +526,9 @@ make -C soc bench-coremark-smoke-verilator   # 於完整 AXI SoC 模擬中執行
 <code>fpga-coremark-flash-image</code>。</p>
 <table>
 <tr><th>配置</th><th><code>.text</code></th><th>資料 / 堆疊</th><th>板上 CPI</th><th>CoreMark/MHz</th><th>iters/s</th><th>模擬器 CPI</th></tr>
-<tr><td><b>TCM</b></td><td>ITCM</td><td>DTCM</td><td><b>1.342</b></td><td><b>2.570</b></td><td>128.5</td><td>1.342</td></tr>
-<tr><td><b>混合</b></td><td>ITCM</td><td>BRAM</td><td>1.913</td><td>1.803</td><td>90.2</td><td>1.865</td></tr>
-<tr><td><b>BRAM</b></td><td>BRAM</td><td>BRAM</td><td>2.224</td><td>1.552</td><td>77.6</td><td>2.176</td></tr>
+<tr><td><b>TCM</b></td><td>ITCM</td><td>DTCM</td><td><b>1.322</b></td><td><b>2.587</b></td><td>124.2</td><td>1.322</td></tr>
+<tr><td><b>混合</b></td><td>ITCM</td><td>BRAM</td><td>1.871</td><td>1.827</td><td>87.7</td><td>1.872</td></tr>
+<tr><td><b>BRAM</b></td><td>BRAM</td><td>BRAM</td><td>2.300</td><td>1.487</td><td>71.4</td><td>2.300</td></tr>
 </table>
 <p>差值解讀:資料/堆疊由 DTCM 移到 BRAM 約 +0.29&nbsp;CPI,指令擷取由 ITCM
 移到 BRAM 約 +0.31&nbsp;CPI——兩條 AXI 路徑的成本幾乎相等。板上與模擬器的
@@ -553,7 +553,7 @@ make -C soc bench-coremark-smoke-verilator   # 於完整 AXI SoC 模擬中執行
 <tr><td>快閃燒錄在 <code>m32_halt</code> 失敗</td><td>hart 因先前被中斷的工作階段而卡住 — 重新燒錄位元流(冷開機)後重試;建議在應用程式閒置時燒錄。</td></tr>
 <tr><td>OpenOCD 找不到 HS2 / examine 失敗</td><td>檢查 HS2 是否接在 PMOD 的 JTAG 腳位上、位元流是否以 <code>ENABLE_DEBUG=1</code> 建置,以及是否有其他程序佔用該 FTDI 裝置。</td></tr>
 <tr><td>基準測試比第 13 章數據慢</td><td>確認快閃中實際燒錄的是哪個映像(TCM vs BRAM 配置 — iters/s ≈ 109 vs ≈ 74),且程式碼/資料確實位於 TCM 中(連結器腳本)。</td></tr>
-<tr><td>修改 RTL 後 Vivado 時序失敗</td><td>50 MHz 的收斂裕度在設計上就偏小;修改 RTL 前請先重跑隨附的 build.tcl(其已啟用積極的實作指示詞)。</td></tr>
+<tr><td>修改 RTL 後 Vivado 時序失敗</td><td>partial crossbar SoC 以 48 MHz 運作(50 MHz 僅收斂到 -0.435 ns);48 MHz 建置在 slow 角落回報 -0.219 ns 但於板上驗證正確。修改 RTL 前請先重跑隨附的 build.tcl(已啟用積極實作指示詞)。</td></tr>
 </table>
 
 <h2>15. 授權</h2>

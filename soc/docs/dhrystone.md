@@ -4,7 +4,7 @@ This document records the current bare-metal Dhrystone smoke benchmark setup.
 The benchmark source is the local RISC-V tests Dhrystone core with M32
 startup/runtime glue under `sw/benchmarks`.
 
-The benchmark pass/fail path stores to `0x8004_0ff0`. The timed region stores
+The benchmark pass/fail path stores to `0x1000_1010`. The timed region stores
 to `0x8004_0fe0` at start and `0x8004_0fe4` at stop; the UART testbench reports
 cycles, retired instructions, and `cpi_x1000`.
 
@@ -51,7 +51,7 @@ reads the flash image header through XIP `0x2000_0000`, copies `.text` into
 ITCM, copies `.rodata/.data` into AXI BRAM, clears `.bss` in AXI BRAM, sets the
 stack pointer, and jumps to Dhrystone `main`.
 
-The loader uses BRAM marker `0x8004_0ff0` for pass/fail and also has a local
+The loader uses GPIO scratch register `0x1000_1010` for pass/fail and also has a local
 trap handler that records `mcause/mepc/mtval` at `0x8004_0fd0..0x8004_0fd8`.
 The current PYNQ-Z2 hardware run with `DHRY_RUNS=500` verified `PASS=1`,
 `START=1`, `STOP=1`, and zero trap markers after booting from the Pmod SF3.

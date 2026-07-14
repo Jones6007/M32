@@ -28,11 +28,12 @@
 #define M32_PLIC_BASE           0x0c000000u
 #define M32_UART16550_BASE      0x10000000u
 #define M32_GPIO_BASE           0x10001000u
+#define M32_GPIO_SCRATCH        0x10001010u  /* sim pass/fail scratch register (offset 0x10) */
 #define M32_SPI_FLASH_CTRL_BASE 0x10002000u
 
 #define M32_TRAP_DUMP_MCAUSE    0x80040fd0u
 #define M32_TRAP_DUMP_MEPC      0x80040fd4u
 #define M32_TRAP_DUMP_MTVAL     0x80040fd8u
-#define M32_PASS_FAIL_MARKER    0x80040ff0u
+#define M32_PASS_FAIL_MARKER    M32_GPIO_SCRATCH  /* GPIO scratch register, not a RAM hole */
 
 #endif

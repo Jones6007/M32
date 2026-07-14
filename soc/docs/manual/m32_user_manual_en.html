@@ -83,7 +83,7 @@ including benchmarks (CoreMark, Dhrystone) and demo applications.</p>
 <tr><td>Debug</td><td>RISC-V External Debug v0.13.2: JTAG DTM (Digilent HS2 on PMOD), abstract GPR/CSR access, system bus access (SBA), 2 hardware trigger units, debug ROM at <code>0x0000_0800</code></td></tr>
 <tr><td>Memories</td><td>8&nbsp;KiB boot ROM, 16&nbsp;KiB ITCM, 16&nbsp;KiB DTCM (1-cycle), 256&nbsp;KiB AXI BRAM, 16&nbsp;MiB SPI-NOR XIP window</td></tr>
 <tr><td>Peripherals</td><td>16550A UART, GPIO, CLINT, PLIC (32 sources), SPI flash controller with x1/x2/x4 XIP</td></tr>
-<tr><td>Performance</td><td>CoreMark/MHz = 2.570 (TCM-resident, measured and validated on PYNQ-Z2 @ 50&nbsp;MHz, <code>-O2</code>, 3000 iterations, CPI 1.342, 128.5 iters/s)</td></tr>
+<tr><td>Performance</td><td>CoreMark/MHz = 2.587 (TCM-resident, measured and validated on PYNQ-Z2 @ 48&nbsp;MHz, <code>-O2</code>, 3000 iterations, CPI 1.322, 124.2 iters/s)</td></tr>
 <tr><td>Verification</td><td>Icarus + Verilator regression, riscv-arch-test, Spike lock-step retire comparison, on-board validation</td></tr>
 </table>
 
@@ -538,9 +538,9 @@ corresponding flash-image targets are
 <code>fpga-coremark-flash-image</code>.</p>
 <table>
 <tr><th>Layout</th><th><code>.text</code></th><th>data / stack</th><th>Board CPI</th><th>CoreMark/MHz</th><th>iters/s</th><th>Simulator CPI</th></tr>
-<tr><td><b>TCM</b></td><td>ITCM</td><td>DTCM</td><td><b>1.342</b></td><td><b>2.570</b></td><td>128.5</td><td>1.342</td></tr>
-<tr><td><b>Mixed</b></td><td>ITCM</td><td>BRAM</td><td>1.913</td><td>1.803</td><td>90.2</td><td>1.865</td></tr>
-<tr><td><b>BRAM</b></td><td>BRAM</td><td>BRAM</td><td>2.224</td><td>1.552</td><td>77.6</td><td>2.176</td></tr>
+<tr><td><b>TCM</b></td><td>ITCM</td><td>DTCM</td><td><b>1.322</b></td><td><b>2.587</b></td><td>124.2</td><td>1.322</td></tr>
+<tr><td><b>Mixed</b></td><td>ITCM</td><td>BRAM</td><td>1.871</td><td>1.827</td><td>87.7</td><td>1.872</td></tr>
+<tr><td><b>BRAM</b></td><td>BRAM</td><td>BRAM</td><td>2.300</td><td>1.487</td><td>71.4</td><td>2.300</td></tr>
 </table>
 <p>Reading the deltas: moving data/stack from DTCM to BRAM costs about
 +0.29&nbsp;CPI and moving instruction fetch from ITCM to BRAM about
@@ -567,7 +567,7 @@ each run for independent verification.</p>
 <tr><td>Flash programming fails in <code>m32_halt</code></td><td>Hart wedged by an interrupted session — re-program the bitstream (cold boot) and retry; prefer flashing while the application is idle.</td></tr>
 <tr><td>OpenOCD cannot find the HS2 / examine fails</td><td>Check the HS2 is on the PMOD JTAG pins, the bitstream was built with <code>ENABLE_DEBUG=1</code>, and no other process holds the FTDI device.</td></tr>
 <tr><td>Benchmark slower than the numbers in chapter 13</td><td>Verify which image is actually in flash (TCM vs BRAM layout — iters/s ≈ 109 vs ≈ 74) and that the code/data really reside in the TCMs (linker script).</td></tr>
-<tr><td>Vivado timing failure after RTL edits</td><td>The 50 MHz closure margin is small by design; re-run the provided build.tcl (it already enables the aggressive impl directives) before changing RTL.</td></tr>
+<tr><td>Vivado timing failure after RTL edits</td><td>The partial-crossbar SoC runs at 48 MHz (it closes 50 MHz only to -0.435 ns); the 48 MHz build reports -0.219 ns at the slow corner but validates on the board. Re-run the provided build.tcl (aggressive impl directives) before changing RTL.</td></tr>
 </table>
 
 <h2>15. License</h2>

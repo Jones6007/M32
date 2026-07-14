@@ -11,14 +11,14 @@
 #define RVMODEL_BOOT_TO_MMODE
 
 #define RVMODEL_HALT_PASS \
-  li x31, 0x80040ff0;     \
+  li x31, 0x10001010;     \
   li x30, 1;              \
   sw x30, 0(x31);         \
 1:                        \
   j 1b;
 
 #define RVMODEL_HALT_FAIL \
-  li x31, 0x80040ff0;     \
+  li x31, 0x10001010;     \
   li x30, -1;             \
   sw x30, 0(x31);         \
 1:                        \

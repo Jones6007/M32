@@ -1,7 +1,7 @@
 #define GPIO_OUT   0x10001000
 #define GPIO_OE    0x10001004
 #define GPIO_IN    0x10001008
-#define SIM_MAGIC  0x80040ff0
+#define SIM_MAGIC  0x10001010
 
 .section .text
 .globl _start

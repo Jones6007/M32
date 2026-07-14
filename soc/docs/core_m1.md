@@ -178,7 +178,7 @@ Current trap cause baseline:
 For Milestone 1 simulation, firmware reports completion by storing to:
 
 ```text
-MAGIC_ADDR = 0x80040ff0
+MAGIC_ADDR = 0x10001010
 ```
 
 Values:

@@ -3,7 +3,7 @@
 #define CLINT_MTIMECMP_H 0x02004004
 #define CLINT_MTIME_L    0x0200bff8
 #define CLINT_MTIME_H    0x0200bffc
-#define SIM_MAGIC        0x80040ff0
+#define SIM_MAGIC        0x10001010
 
 .section .text
 .globl _start

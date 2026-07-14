@@ -1,0 +1,39 @@
+# Demonstration partial-crossbar spec for m32_axi_xbar_gen.py.
+#
+# Exercises every generated shape in one module:
+#   - a read-only master (cpu_i, instruction fetch: AR/R only)
+#   - read-write masters (cpu_d, dma)
+#   - a read-write slave with 3 masters  -> N=3 round-robin arbiter (bram)
+#   - a read-only slave with 3 masters    -> N=3 read-only arbiter  (rom)
+#   - a read-only slave with 2 masters    -> N=2 read-only arbiter  (xip)
+#   - a read-write slave with 1 master    -> passthrough, no arbiter (uart)
+# and lets the testbench check DECERR (unmapped / read-only-master write) and
+# SLVERR (write to a read-only slave).
+module: m32_axi_xbar_demo
+
+masters:
+  - name: cpu_d
+  - name: dma
+  - name: cpu_i
+    read_only: true
+
+slaves:
+  - name: rom
+    base: 0x00000000
+    mask: 0xffffe000
+    read_only: true
+  - name: bram
+    base: 0x80040000
+    mask: 0xffff0000
+  - name: uart
+    base: 0x10000000
+    mask: 0xfffff000
+  - name: xip
+    base: 0x04000000
+    mask: 0xfc000000
+    read_only: true
+
+connections:
+  cpu_d: [rom, bram, uart, xip]
+  dma:   [rom, bram, xip]
+  cpu_i: [rom, bram]

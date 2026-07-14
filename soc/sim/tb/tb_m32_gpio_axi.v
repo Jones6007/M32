@@ -24,8 +24,12 @@ module tb_m32_gpio_axi;
     reg [7:0]  gpio_in;
     wire [7:0] gpio_out;
     wire [7:0] gpio_oe;
+    wire        sim_pass_valid;
+    wire [31:0] sim_pass_value;
 
     reg [31:0] read_value;
+    reg        saw_pass;
+    reg [31:0] pass_val;
 
     m32_gpio_axi #(
         .GPIO_WIDTH(8)
@@ -51,12 +55,25 @@ module tb_m32_gpio_axi;
         .s_axi_rready(s_axi_rready),
         .gpio_in(gpio_in),
         .gpio_out(gpio_out),
-        .gpio_oe(gpio_oe)
+        .gpio_oe(gpio_oe),
+        .sim_pass_valid(sim_pass_valid),
+        .sim_pass_value(sim_pass_value)
     );
 
     initial begin
         clk = 1'b0;
         forever #5 clk = ~clk;
+    end
+
+    // Capture the scratch-register pass/fail pulse (offset 0x10).
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            saw_pass <= 1'b0;
+            pass_val <= 32'b0;
+        end else if (sim_pass_valid) begin
+            saw_pass <= 1'b1;
+            pass_val <= sim_pass_value;
+        end
     end
 
     task axi_write_together;
@@ -162,6 +179,8 @@ module tb_m32_gpio_axi;
         s_axi_rready = 1'b0;
         gpio_in = 8'h00;
         read_value = 32'b0;
+        saw_pass = 1'b0;
+        pass_val = 32'b0;
 
         rst_n = 1'b0;
         repeat (3) @(posedge clk);
@@ -200,7 +219,20 @@ module tb_m32_gpio_axi;
             $fatal(1);
         end
 
-        $display("PASS: AXI GPIO output/oe/input smoke");
+        // sim pass/fail scratch register at offset 0x10: writing pulses
+        // sim_pass_valid and latches the value; it also reads back.
+        axi_write_together(32'h0000_0010, 32'hdead_beef, 4'b1111);
+        if (!saw_pass || pass_val != 32'hdead_beef) begin
+            $display("FAIL: scratch pass pulse saw=%0d val=%08x", saw_pass, pass_val);
+            $fatal(1);
+        end
+        axi_read(32'h0000_0010, read_value);
+        if (read_value != 32'hdead_beef) begin
+            $display("FAIL: scratch readback=%08x", read_value);
+            $fatal(1);
+        end
+
+        $display("PASS: AXI GPIO output/oe/input/scratch smoke");
         $finish;
     end
 endmodule

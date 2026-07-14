@@ -1,7 +1,7 @@
 #ifndef M32_TEST_H
 #define M32_TEST_H
 
-#define M32_MAGIC_ADDR 0x80040ff0
+#define M32_MAGIC_ADDR 0x10001010
 
 #define RVTEST_CODE_BEGIN \
     .section .text; \

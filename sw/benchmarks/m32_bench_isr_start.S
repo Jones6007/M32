@@ -23,7 +23,7 @@ _start:
 
     call main
 
-    li t0, 0x80040ff0
+    li t0, 0x10001010
     li t1, 1
     beqz a0, 1f
     li t1, 0xdead

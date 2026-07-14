@@ -13,7 +13,7 @@
 `define M32_DTCM_SIZE         32'h0000_4000
 
 `define M32_BRAM_BASE         32'h8004_0000
-`define M32_BRAM_SIZE         32'h0001_0000
+`define M32_BRAM_SIZE         32'h0004_0000
 
 `define M32_UART_BASE         32'h1000_0000
 `define M32_UART_SIZE         32'h0000_1000
@@ -38,6 +38,6 @@
 `define M32_DEBUG_MASK        32'hffff_f000
 `define M32_DEBUG_ROM_ENTRY   32'h0000_0800
 
-`define M32_SIM_MAGIC_ADDR    32'h8004_0ff0
+`define M32_SIM_MAGIC_ADDR    32'h1000_1010
 
 `endif

@@ -96,7 +96,7 @@ Current status:
   software/timer interrupt firmware; UART uses `SOC_AXI_FW_MAX_CYCLES=80` by
   default as a performance regression guard.
 - Run `make -C soc fpga-pynq-z2-bit` to build the PYNQ-Z2 PL bitstream. The
-  target uses a 50 MHz RISC-V clock derived from the 125 MHz board clock,
+  target uses a 48 MHz RISC-V clock derived from the 125 MHz board clock,
   UART TX/RX on PMOD pins Y18/Y19 at 115200 8N1, and GPIO-mapped LEDs,
   switches, and buttons. The default build initializes Boot ROM with
   `FPGA_FW=uart_hello`; override `FPGA_FW` to select another firmware hex. See
@@ -128,7 +128,7 @@ Current status:
   ROM/BRAM read path. Data accesses outside DTCM route through CLINT at
   `0x0200_0000`, ROM at `0x8000_0000`, BRAM at `0x8004_0000`, and UART at
   `0x1000_0000`. The AXI-backed firmware smoke pass magic is at
-  `0x8004_0ff0`.
+  `0x1000_1010`.
 - `m32_tcm` provides a core-local one-cycle response memory path. The direct
   and AXI-backed SoC wrappers both use it for 16 KiB ITCM/DTCM storage, and
   instruction fetches pass through `m32_ifetch_prefetch_buffer` before reaching

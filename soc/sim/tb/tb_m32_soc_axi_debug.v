@@ -368,8 +368,8 @@ module tb_m32_soc_axi_debug;
             dut.boot_rom.mem[idx] = 32'h0000_0013;
         end
         for (idx = 0; idx < TCM_WORDS; idx = idx + 1) begin
-            dut.itcm.mem[idx] = 32'h0000_0013;
-            dut.dtcm.mem[idx] = 32'b0;
+            dut.u_cluster.itcm.mem[idx] = 32'h0000_0013;
+            dut.u_cluster.dtcm.mem[idx] = 32'b0;
         end
         dut.boot_rom.mem[0] = 32'h0010_0093; // addi x1,x0,1
         dut.boot_rom.mem[1] = 32'h0020_0113; // addi x2,x0,2
@@ -501,7 +501,7 @@ module tb_m32_soc_axi_debug;
             end
             if (cycle > 200000) begin
                 $fatal(1, "FAIL: timeout pc=0x%08x debug_mode=%0d dmstatus=0x%08x",
-                       dut.core.if_pc_q, dut.core.debug_mode_q, dmstatus);
+                       dut.u_cluster.core.if_pc_q, dut.u_cluster.core.debug_mode_q, dmstatus);
             end
         end
     end

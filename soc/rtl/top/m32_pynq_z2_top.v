@@ -25,7 +25,7 @@ module m32_pynq_z2_top #(
     output wire       jtag_tdo,
     input  wire       jtag_tck
 );
-    localparam integer SOC_CLK_HZ = 50000000;
+    localparam integer SOC_CLK_HZ = 48000000;
     localparam integer UART_BAUD = 115200;
     localparam integer UART_CLKS_PER_BIT = SOC_CLK_HZ / UART_BAUD;
 

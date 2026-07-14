@@ -1,7 +1,7 @@
 `default_nettype none
 
 module tb_m32_core_smoke;
-    localparam MAGIC_ADDR = 32'h8004_0ff0;
+    localparam MAGIC_ADDR = 32'h1000_1010;
     localparam TIMEOUT_CYCLES = 200000;
     localparam MEM_WORDS = 65536;
     localparam MEM_ADDR_MSB = 17;
@@ -294,14 +294,19 @@ module tb_m32_core_smoke;
                     trap_test_seen_dmem_write <= 1;
                 end
 
-                if (dmem_wstrb[0]) dmem[dmem_addr[MEM_ADDR_MSB:2]][7:0] <= dmem_wdata[7:0];
-                if (dmem_wstrb[1]) dmem[dmem_addr[MEM_ADDR_MSB:2]][15:8] <= dmem_wdata[15:8];
-                if (dmem_wstrb[2]) dmem[dmem_addr[MEM_ADDR_MSB:2]][23:16] <= dmem_wdata[23:16];
-                if (dmem_wstrb[3]) dmem[dmem_addr[MEM_ADDR_MSB:2]][31:24] <= dmem_wdata[31:24];
-                if (dmem_wstrb[0]) imem[dmem_addr[MEM_ADDR_MSB:2]][7:0] <= dmem_wdata[7:0];
-                if (dmem_wstrb[1]) imem[dmem_addr[MEM_ADDR_MSB:2]][15:8] <= dmem_wdata[15:8];
-                if (dmem_wstrb[2]) imem[dmem_addr[MEM_ADDR_MSB:2]][23:16] <= dmem_wdata[23:16];
-                if (dmem_wstrb[3]) imem[dmem_addr[MEM_ADDR_MSB:2]][31:24] <= dmem_wdata[31:24];
+                // The pass/fail marker is a device (GPIO scratch) address, not
+                // RAM: never fold it back into the flat imem/dmem model or it
+                // would alias onto — and corrupt — the test's own code/data.
+                if (dmem_addr != MAGIC_ADDR) begin
+                    if (dmem_wstrb[0]) dmem[dmem_addr[MEM_ADDR_MSB:2]][7:0] <= dmem_wdata[7:0];
+                    if (dmem_wstrb[1]) dmem[dmem_addr[MEM_ADDR_MSB:2]][15:8] <= dmem_wdata[15:8];
+                    if (dmem_wstrb[2]) dmem[dmem_addr[MEM_ADDR_MSB:2]][23:16] <= dmem_wdata[23:16];
+                    if (dmem_wstrb[3]) dmem[dmem_addr[MEM_ADDR_MSB:2]][31:24] <= dmem_wdata[31:24];
+                    if (dmem_wstrb[0]) imem[dmem_addr[MEM_ADDR_MSB:2]][7:0] <= dmem_wdata[7:0];
+                    if (dmem_wstrb[1]) imem[dmem_addr[MEM_ADDR_MSB:2]][15:8] <= dmem_wdata[15:8];
+                    if (dmem_wstrb[2]) imem[dmem_addr[MEM_ADDR_MSB:2]][23:16] <= dmem_wdata[23:16];
+                    if (dmem_wstrb[3]) imem[dmem_addr[MEM_ADDR_MSB:2]][31:24] <= dmem_wdata[31:24];
+                end
 
                 if (dmem_addr == MAGIC_ADDR) begin
                     if (expect_trap != 0) begin

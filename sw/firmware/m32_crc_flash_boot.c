@@ -5,7 +5,7 @@
 #define SPI_CTRL    0x10002000u
 #define BOOT_CLK_DIV 4u
 #define XIP_BASE    0x20000000u
-#define PASS_MAGIC  0x80040ff0u
+#define PASS_MAGIC  0x10001010u
 
 #define IMAGE_MAGIC 0x4459324du
 #define IMAGE_VERSION 3u
@@ -152,7 +152,7 @@ static void jump_to_main(uint32_t entry, uint32_t stack_top)
     __asm__ volatile (
         "mv sp, %0\n"
         "jalr ra, 0(%1)\n"
-        "li t0, 0x80040ff0\n"
+        "li t0, 0x10001010\n"
         "li t1, 1\n"
         "beqz a0, 1f\n"
         "li t1, 0xdead\n"

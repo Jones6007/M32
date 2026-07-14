@@ -36,20 +36,33 @@ CORE_C_TESTS := $(basename $(notdir $(CORE_C_SRC)))
 CORE_C_HEX := $(addprefix $(BUILD_DIR)/tests/,$(addsuffix .hex,$(CORE_C_TESTS)))
 CORE_C_TRAP_TESTS := $(basename $(notdir $(CORE_C_TRAP_SRC)))
 CORE_C_TRAP_HEX := $(addprefix $(BUILD_DIR)/tests/,$(addsuffix .hex,$(CORE_C_TRAP_TESTS)))
-CORE_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_core.v $(SOC_ROOT)/sim/tb/tb_m32_core_smoke.v
-CORE_WAIT_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_core.v $(SOC_ROOT)/sim/tb/tb_m32_core_wait.v
-CORE_DEBUG_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_core.v $(SOC_ROOT)/sim/tb/tb_m32_core_debug.v
-CORE_DEBUG_DRAIN_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_core.v $(SOC_ROOT)/sim/tb/tb_m32_core_debug_drain.v
-CORE_IRQ_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_core.v $(SOC_ROOT)/sim/tb/tb_m32_core_irq.v
+# m32_core is split into textbook submodules (regfile / decoder / alu / divider /
+# lsu / csr / branch_predict / fetch). List them once here so every testbench and
+# the SoC builds pick up new submodules by editing only this variable.
+M32_CORE_SRCS := \
+	$(SOC_ROOT)/rtl/core/m32_core.v \
+	$(SOC_ROOT)/rtl/core/m32_divider.v \
+	$(SOC_ROOT)/rtl/core/m32_branch_predict.v \
+	$(SOC_ROOT)/rtl/core/m32_csr.v \
+	$(SOC_ROOT)/rtl/core/m32_alu.v \
+	$(SOC_ROOT)/rtl/core/m32_lsu.v \
+	$(SOC_ROOT)/rtl/core/m32_fetch.v \
+	$(SOC_ROOT)/rtl/core/m32_regfile.v \
+	$(SOC_ROOT)/rtl/core/m32_decoder.v
+CORE_TB_SRCS := $(M32_CORE_SRCS) $(SOC_ROOT)/sim/tb/tb_m32_core_smoke.v
+CORE_WAIT_TB_SRCS := $(M32_CORE_SRCS) $(SOC_ROOT)/sim/tb/tb_m32_core_wait.v
+CORE_DEBUG_TB_SRCS := $(M32_CORE_SRCS) $(SOC_ROOT)/sim/tb/tb_m32_core_debug.v
+CORE_DEBUG_DRAIN_TB_SRCS := $(M32_CORE_SRCS) $(SOC_ROOT)/sim/tb/tb_m32_core_debug_drain.v
+CORE_IRQ_TB_SRCS := $(M32_CORE_SRCS) $(SOC_ROOT)/sim/tb/tb_m32_core_irq.v
 CORE_IRQ_VECTORED_HEX := $(BUILD_DIR)/tests/irq_vectored.hex
 TCM_TB_SRCS := $(SOC_ROOT)/rtl/mem/m32_tcm.v $(SOC_ROOT)/sim/tb/tb_m32_tcm.v
 IFETCH_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_ifetch_buffer.v $(SOC_ROOT)/sim/tb/tb_m32_ifetch_buffer.v
 IFETCH_PREFETCH_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_ifetch_prefetch_buffer.v $(SOC_ROOT)/sim/tb/tb_m32_ifetch_prefetch_buffer.v
 IFETCH_AXI_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_ifetch_axi_adapter.v $(SOC_ROOT)/sim/tb/tb_m32_ifetch_axi_adapter.v
-SOC_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_core.v $(SOC_ROOT)/rtl/core/m32_ifetch_prefetch_buffer.v $(SOC_ROOT)/rtl/mem/m32_tcm.v $(SOC_ROOT)/rtl/periph/m32_uart16550.v $(SOC_ROOT)/rtl/top/m32_soc_top.v $(SOC_ROOT)/sim/tb/tb_m32_soc_uart.v
-SOC_AXI_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_core.v $(SOC_ROOT)/rtl/core/m32_ifetch_prefetch_buffer.v $(SOC_ROOT)/rtl/core/m32_ifetch_axi_adapter.v $(SOC_ROOT)/rtl/core/m32_lsu_axi_adapter.v $(SOC_ROOT)/rtl/axi/m32_axi_read_arbiter_2x1.v $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_2x1.v $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_3x1.v $(SOC_ROOT)/rtl/mem/m32_tcm.v $(SOC_ROOT)/rtl/mem/m32_axi_rom.v $(SOC_ROOT)/rtl/mem/m32_axi_bram.v $(SOC_ROOT)/rtl/periph/m32_uart.v $(SOC_ROOT)/rtl/periph/m32_uart16550.v $(SOC_ROOT)/rtl/periph/m32_uart_axi.v $(SOC_ROOT)/rtl/periph/m32_clint_axi.v $(SOC_ROOT)/rtl/periph/m32_plic_axi.v $(SOC_ROOT)/rtl/periph/m32_gpio_axi.v $(SOC_ROOT)/rtl/periph/m32_spi_flash_axi.v $(SOC_ROOT)/rtl/top/m32_soc_axi_top.v $(SOC_ROOT)/sim/tb/tb_m32_soc_axi_uart.v
+SOC_TB_SRCS := $(M32_CORE_SRCS) $(SOC_ROOT)/rtl/core/m32_ifetch_prefetch_buffer.v $(SOC_ROOT)/rtl/mem/m32_tcm.v $(SOC_ROOT)/rtl/periph/m32_uart16550.v $(SOC_ROOT)/rtl/top/m32_soc_top.v $(SOC_ROOT)/sim/tb/tb_m32_soc_uart.v
+SOC_AXI_TB_SRCS := $(M32_CORE_SRCS) $(SOC_ROOT)/rtl/core/m32_ifetch_prefetch_buffer.v $(SOC_ROOT)/rtl/core/m32_ifetch_axi_adapter.v $(SOC_ROOT)/rtl/core/m32_lsu_axi_adapter.v $(SOC_ROOT)/rtl/axi/m32_axi_read_arbiter_2x1.v $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_2x1.v $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_3x1.v $(SOC_ROOT)/rtl/axi/gen/m32_axi_bus_xbar.v $(SOC_ROOT)/rtl/mem/m32_tcm.v $(SOC_ROOT)/rtl/mem/m32_axi_rom.v $(SOC_ROOT)/rtl/mem/m32_axi_bram.v $(SOC_ROOT)/rtl/periph/m32_uart.v $(SOC_ROOT)/rtl/periph/m32_uart16550.v $(SOC_ROOT)/rtl/periph/m32_uart_axi.v $(SOC_ROOT)/rtl/periph/m32_clint_axi.v $(SOC_ROOT)/rtl/periph/m32_plic_axi.v $(SOC_ROOT)/rtl/periph/m32_gpio_axi.v $(SOC_ROOT)/rtl/periph/m32_spi_flash_axi.v $(SOC_ROOT)/rtl/top/m32_core_cluster.v $(SOC_ROOT)/rtl/top/m32_soc_axi_top.v $(SOC_ROOT)/sim/tb/tb_m32_soc_axi_uart.v
 CRC_BOOT_TB_SRCS := $(filter-out $(SOC_ROOT)/sim/tb/tb_m32_soc_axi_uart.v,$(SOC_AXI_TB_SRCS)) $(SOC_ROOT)/sim/tb/m32_spi_flash_model.v $(SOC_ROOT)/sim/tb/tb_m32_crc_boot.v
-SOC_DEBUG_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_core.v $(SOC_ROOT)/rtl/core/m32_ifetch_prefetch_buffer.v $(SOC_ROOT)/rtl/core/m32_ifetch_axi_adapter.v $(SOC_ROOT)/rtl/core/m32_lsu_axi_adapter.v $(SOC_ROOT)/rtl/axi/m32_axi_arbiter_2x1.v $(SOC_ROOT)/rtl/axi/m32_axi_read_arbiter_2x1.v $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_2x1.v $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_3x1.v $(SOC_ROOT)/rtl/mem/m32_tcm.v $(SOC_ROOT)/rtl/mem/m32_axi_rom.v $(SOC_ROOT)/rtl/mem/m32_axi_bram.v $(SOC_ROOT)/rtl/periph/m32_uart.v $(SOC_ROOT)/rtl/periph/m32_uart16550.v $(SOC_ROOT)/rtl/periph/m32_uart_axi.v $(SOC_ROOT)/rtl/periph/m32_clint_axi.v $(SOC_ROOT)/rtl/periph/m32_plic_axi.v $(SOC_ROOT)/rtl/periph/m32_gpio_axi.v $(SOC_ROOT)/rtl/periph/m32_spi_flash_axi.v $(SOC_ROOT)/rtl/debug/m32_jtag_dtm.v $(SOC_ROOT)/rtl/debug/m32_debug_module_axi.v $(SOC_ROOT)/rtl/top/m32_soc_axi_top.v $(SOC_ROOT)/sim/tb/tb_m32_soc_axi_debug.v
+SOC_DEBUG_TB_SRCS := $(M32_CORE_SRCS) $(SOC_ROOT)/rtl/core/m32_ifetch_prefetch_buffer.v $(SOC_ROOT)/rtl/core/m32_ifetch_axi_adapter.v $(SOC_ROOT)/rtl/core/m32_lsu_axi_adapter.v $(SOC_ROOT)/rtl/axi/m32_axi_arbiter_2x1.v $(SOC_ROOT)/rtl/axi/m32_axi_read_arbiter_2x1.v $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_2x1.v $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_3x1.v $(SOC_ROOT)/rtl/axi/gen/m32_axi_bus_xbar.v $(SOC_ROOT)/rtl/mem/m32_tcm.v $(SOC_ROOT)/rtl/mem/m32_axi_rom.v $(SOC_ROOT)/rtl/mem/m32_axi_bram.v $(SOC_ROOT)/rtl/periph/m32_uart.v $(SOC_ROOT)/rtl/periph/m32_uart16550.v $(SOC_ROOT)/rtl/periph/m32_uart_axi.v $(SOC_ROOT)/rtl/periph/m32_clint_axi.v $(SOC_ROOT)/rtl/periph/m32_plic_axi.v $(SOC_ROOT)/rtl/periph/m32_gpio_axi.v $(SOC_ROOT)/rtl/periph/m32_spi_flash_axi.v $(SOC_ROOT)/rtl/debug/m32_jtag_dtm.v $(SOC_ROOT)/rtl/debug/m32_debug_module_axi.v $(SOC_ROOT)/rtl/top/m32_core_cluster.v $(SOC_ROOT)/rtl/top/m32_soc_axi_top.v $(SOC_ROOT)/sim/tb/tb_m32_soc_axi_debug.v
 DEBUG_DM_TB_SRCS := $(SOC_ROOT)/rtl/debug/m32_debug_module_axi.v $(SOC_ROOT)/sim/tb/tb_m32_debug_module_axi.v
 AXI_TB_SRCS := $(SOC_ROOT)/rtl/periph/m32_uart16550.v $(SOC_ROOT)/rtl/periph/m32_uart_axi.v $(SOC_ROOT)/sim/tb/tb_m32_uart_axi.v
 UART16550_TB_SRCS := $(SOC_ROOT)/rtl/periph/m32_uart16550.v $(SOC_ROOT)/rtl/periph/m32_uart_axi.v $(SOC_ROOT)/rtl/periph/m32_uart_tx_serial.v $(SOC_ROOT)/rtl/periph/m32_uart_rx_serial.v $(SOC_ROOT)/sim/tb/tb_m32_uart16550.v
@@ -63,6 +76,8 @@ AXI_LSU_TB_SRCS := $(SOC_ROOT)/rtl/core/m32_lsu_axi_adapter.v $(SOC_ROOT)/rtl/me
 AXI_2X1_PRIORITY_TB_SRCS := $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_2x1.v $(SOC_ROOT)/rtl/mem/m32_axi_bram.v $(SOC_ROOT)/sim/tb/tb_m32_axi_interconnect_2x1_priority.v
 AXI_SUBSYSTEM_TB_SRCS := $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_2x1.v $(SOC_ROOT)/rtl/mem/m32_axi_bram.v $(SOC_ROOT)/rtl/periph/m32_uart16550.v $(SOC_ROOT)/rtl/periph/m32_uart_axi.v $(SOC_ROOT)/sim/tb/tb_m32_axi_subsystem.v
 AXI_SUBSYSTEM_3X1_TB_SRCS := $(SOC_ROOT)/rtl/axi/m32_axi_interconnect_3x1.v $(SOC_ROOT)/rtl/mem/m32_axi_rom.v $(SOC_ROOT)/rtl/mem/m32_axi_bram.v $(SOC_ROOT)/rtl/periph/m32_uart16550.v $(SOC_ROOT)/rtl/periph/m32_uart_axi.v $(SOC_ROOT)/sim/tb/tb_m32_axi_subsystem_3x1.v
+AXI_XBAR_DEMO_TB_SRCS := $(SOC_ROOT)/rtl/axi/gen/m32_axi_xbar_demo.v $(SOC_ROOT)/rtl/mem/m32_axi_rom.v $(SOC_ROOT)/rtl/mem/m32_axi_bram.v $(SOC_ROOT)/sim/tb/tb_m32_axi_xbar_demo.v
+AXI_XBAR_GEN := $(SOC_ROOT)/scripts/m32_axi_xbar_gen.py
 COMPLIANCE_EXTS := rv32i rv32m rv32c rv32zicsr rv32zifencei
 COMPLIANCE_TEST_SRC := $(foreach ext,$(COMPLIANCE_EXTS),$(wildcard $(PROJECT_ROOT)/sw/compliance/$(ext)/*.S))
 COMPLIANCE_TESTS := $(patsubst $(PROJECT_ROOT)/sw/compliance/%.S,%,$(COMPLIANCE_TEST_SRC))
@@ -190,7 +205,7 @@ FLASH_OFFSET ?= 0x00100000
 FLASH_CHUNK_SIZE ?= 0x8000
 FLASH_OPENOCD_CFG ?= $(SOC_ROOT)/scripts/openocd_hs2_m32_riscv.cfg
 
-.PHONY: FORCE help check-tools lint lint-debug fpga-pynq-z2-bit fpga-pynq-z2-debug-bit fpga-pynq-z2-update-rom fpga-pynq-z2-program fpga-flash-program fpga-dhrystone-flash-image fpga-dhrystone-flash-program fpga-dhrystone-flash-bit fpga-dhrystone-mixed-flash-image fpga-dhrystone-mixed-flash-program fpga-dhrystone-mixed-flash-bit fpga-dhrystone-isr-flash-image fpga-dhrystone-isr-flash-program fpga-dhrystone-isr-flash-debug-bit crc-flash-boot-hex test-crc32 check-arch-test arch-test-plan generate-arch-tests list-arch-test-elfs test-arch-generated test-arch-generated-icarus test-arch-generated-verilator list-core-tests list-compliance-tests test test-unit test-retire-trace test-spike-retire-prefix test-spike-lockstep test-spike-lockstep-csr test-spike-lockstep-mc test-tcm test-tcm-icarus test-tcm-verilator test-ifetch test-ifetch-icarus test-ifetch-verilator test-ifetch-prefetch test-ifetch-prefetch-icarus test-ifetch-prefetch-verilator test-ifetch-axi test-ifetch-axi-icarus test-ifetch-axi-verilator test-core-wait test-core-wait-icarus test-core-wait-verilator test-core-debug test-core-debug-icarus test-core-debug-verilator test-core-irq test-core-irq-icarus test-core-irq-verilator test-core test-core-icarus test-core-verilator test-csr test-csr-icarus test-csr-verilator test-m test-m-icarus test-m-verilator test-c test-c-icarus test-c-verilator test-compliance test-compliance-icarus test-compliance-verilator test-debug-dm test-debug-dm-icarus test-debug-dm-verilator test-soc-debug test-soc-debug-icarus test-soc-debug-verilator test-uart16550 test-uart16550-icarus test-uart16550-verilator test-gpio-axi test-gpio-axi-icarus test-gpio-axi-verilator test-clint-axi test-clint-axi-icarus test-clint-axi-verilator test-plic-axi test-plic-axi-icarus test-plic-axi-verilator test-axi test-axi-icarus test-axi-verilator test-sw test-sw-icarus test-sw-verilator test-sw-vcd test-sw-axi test-sw-axi-icarus test-sw-axi-verilator test-uart-isr test-uart-isr-icarus test-uart-isr-verilator bench-dhrystone bench-dhrystone-icarus bench-dhrystone-verilator bench-dhrystone-axi-verilator bench-dhrystone-mixed-axi-verilator bench-dhrystone-isr-axi-verilator bench-freertos-tick-verilator bench-freertos-demo-verilator bench-coredump-baremetal-verilator bench-coredump-freertos-verilator bench-dhrystone-vcd regress clean
+.PHONY: FORCE help check-tools lint lint-debug fpga-pynq-z2-bit fpga-pynq-z2-debug-bit fpga-pynq-z2-update-rom fpga-pynq-z2-program fpga-flash-program fpga-dhrystone-flash-image fpga-dhrystone-flash-program fpga-dhrystone-flash-bit fpga-dhrystone-mixed-flash-image fpga-dhrystone-mixed-flash-program fpga-dhrystone-mixed-flash-bit fpga-dhrystone-isr-flash-image fpga-dhrystone-isr-flash-program fpga-dhrystone-isr-flash-debug-bit crc-flash-boot-hex test-crc32 check-arch-test arch-test-plan generate-arch-tests list-arch-test-elfs test-arch-generated test-arch-generated-icarus test-arch-generated-verilator list-core-tests list-compliance-tests test test-unit test-retire-trace test-spike-retire-prefix test-spike-lockstep test-spike-lockstep-csr test-spike-lockstep-mc test-tcm test-tcm-icarus test-tcm-verilator test-ifetch test-ifetch-icarus test-ifetch-verilator test-ifetch-prefetch test-ifetch-prefetch-icarus test-ifetch-prefetch-verilator test-ifetch-axi test-ifetch-axi-icarus test-ifetch-axi-verilator test-core-wait test-core-wait-icarus test-core-wait-verilator test-core-debug test-core-debug-icarus test-core-debug-verilator test-core-irq test-core-irq-icarus test-core-irq-verilator test-core test-core-icarus test-core-verilator test-csr test-csr-icarus test-csr-verilator test-m test-m-icarus test-m-verilator test-c test-c-icarus test-c-verilator test-compliance test-compliance-icarus test-compliance-verilator test-debug-dm test-debug-dm-icarus test-debug-dm-verilator test-soc-debug test-soc-debug-icarus test-soc-debug-verilator test-uart16550 test-uart16550-icarus test-uart16550-verilator test-gpio-axi test-gpio-axi-icarus test-gpio-axi-verilator test-clint-axi test-clint-axi-icarus test-clint-axi-verilator test-plic-axi test-plic-axi-icarus test-plic-axi-verilator test-axi test-axi-icarus test-axi-verilator gen-axi-xbar-demo check-axi-xbar-gen test-sw test-sw-icarus test-sw-verilator test-sw-vcd test-sw-axi test-sw-axi-icarus test-sw-axi-verilator test-uart-isr test-uart-isr-icarus test-uart-isr-verilator bench-dhrystone bench-dhrystone-icarus bench-dhrystone-verilator bench-dhrystone-axi-verilator bench-dhrystone-mixed-axi-verilator bench-dhrystone-isr-axi-verilator bench-freertos-tick-verilator bench-freertos-demo-verilator bench-coredump-baremetal-verilator bench-coredump-freertos-verilator bench-dhrystone-vcd regress clean
 .PHONY: test-crc-boot-verilator test-crc-boot-icarus test-xip-exec-verilator test-xip-exec-icarus fpga-freertos-demo-flash-image fpga-freertos-demo-flash-badcrc-image fpga-freertos-demo-flash-program fpga-freertos-demo-flash-badcrc-program fpga-freertos-demo-flash-debug-bit fpga-coremark-flash-image fpga-coremark-flash-program fpga-coremark-tcm-flash-image fpga-coremark-tcm-flash-program fpga-coremark-itcm-bram-flash-image fpga-coremark-itcm-bram-flash-program bench-coremark-smoke-verilator
 
 FORCE:
@@ -271,6 +286,8 @@ help:
 	@echo "  test-axi     - run AXI tests with both simulators"
 	@echo "  test-axi-icarus    - run AXI tests with Icarus Verilog"
 	@echo "  test-axi-verilator - run AXI tests with Verilator"
+	@echo "  gen-axi-xbar-demo  - regenerate the demo partial crossbar from YAML"
+	@echo "  check-axi-xbar-gen - verify the checked-in crossbar matches its YAML"
 	@echo "  test-sw      - run SoC firmware smoke tests with both simulators"
 	@echo "  test-sw-icarus    - run SoC firmware smoke tests with Icarus Verilog"
 	@echo "  test-sw-verilator - run SoC firmware smoke tests with Verilator"
@@ -482,7 +499,7 @@ test-spike-retire-prefix: $(BUILD_DIR)/tests/$(SPIKE_PREFIX_TEST).hex $(BUILD_DI
 		-o "$(BUILD_DIR)/spike/$(SPIKE_PREFIX_TEST).elf" \
 		"$(PROJECT_ROOT)/sw/tests/$(SPIKE_PREFIX_TEST).S"; \
 	cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" spike --isa=RV32I_Zicsr_Zifencei --priv=m \
-		-m$(SPIKE_TEXT_BASE):0x20000 --pc=$(SPIKE_TEXT_BASE) \
+		-m$(SPIKE_TEXT_BASE):0x20000,0x10001000:0x1000 --pc=$(SPIKE_TEXT_BASE) \
 		--log-commits -l --instructions=$(SPIKE_PREFIX_COUNT) \
 		"$(BUILD_DIR)/spike/$(SPIKE_PREFIX_TEST).elf" \
 		> "$(BUILD_DIR)/spike/$(SPIKE_PREFIX_TEST).log" 2>&1; \
@@ -519,13 +536,13 @@ test-spike-lockstep: $(CORE_TEST_HEX) $(BUILD_DIR)/tb_m32_core_smoke.vvp $(SPIKE
 			-o "$$spike_elf" "$(PROJECT_ROOT)/sw/tests/$$test.S"; \
 		trace_records=$$(wc -l < "$$trace"); \
 		cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" spike --isa=RV32I_Zicsr_Zifencei --priv=m \
-			-m$(SPIKE_TEXT_BASE):0x100000 --pc=$(SPIKE_TEXT_BASE) \
+			-m$(SPIKE_TEXT_BASE):0x100000,0x10001000:0x1000 --pc=$(SPIKE_TEXT_BASE) \
 			--log-commits -l --instructions=$$trace_records \
 			"$$spike_elf" > "$$spike_log" 2>&1; \
 		python3 "$(SOC_ROOT)/scripts/compare_spike_lockstep.py" \
 			--m32-trace "$$trace" \
 			--spike-log "$$spike_log" \
-			--stop-at-store 0x80040ff0; \
+			--stop-at-store 0x10001010; \
 	done
 
 test-spike-lockstep-csr: $(CORE_CSR_HEX) $(BUILD_DIR)/tb_m32_core_csr.vvp $(SPIKE_REF_LD)
@@ -547,13 +564,13 @@ test-spike-lockstep-csr: $(CORE_CSR_HEX) $(BUILD_DIR)/tb_m32_core_csr.vvp $(SPIK
 			-o "$$spike_elf" "$(PROJECT_ROOT)/sw/tests/$$test.S"; \
 		trace_records=$$(wc -l < "$$trace"); \
 		cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" spike --isa=RV32IM_Zicsr_Zifencei --priv=m \
-			-m$(SPIKE_TEXT_BASE):0x100000 --pc=$(SPIKE_TEXT_BASE) \
+			-m$(SPIKE_TEXT_BASE):0x100000,0x10001000:0x1000 --pc=$(SPIKE_TEXT_BASE) \
 			--log-commits -l --instructions=$$trace_records \
 			"$$spike_elf" > "$$spike_log" 2>&1; \
 		python3 "$(SOC_ROOT)/scripts/compare_spike_lockstep.py" \
 			--m32-trace "$$trace" \
 			--spike-log "$$spike_log" \
-			--stop-at-store 0x80040ff0; \
+			--stop-at-store 0x10001010; \
 	done
 
 test-spike-lockstep-mc: $(CORE_M_HEX) $(CORE_C_HEX) $(CORE_C_TRAP_HEX) $(BUILD_DIR)/tb_m32_core_smoke.vvp $(BUILD_DIR)/tb_m32_core_c.vvp $(SPIKE_REF_LD)
@@ -575,13 +592,13 @@ test-spike-lockstep-mc: $(CORE_M_HEX) $(CORE_C_HEX) $(CORE_C_TRAP_HEX) $(BUILD_D
 			-o "$$spike_elf" "$(PROJECT_ROOT)/sw/tests/$$test.S"; \
 		trace_records=$$(wc -l < "$$trace"); \
 		cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" spike --isa=RV32IM_Zicsr_Zifencei --priv=m \
-			-m$(SPIKE_TEXT_BASE):0x100000 --pc=$(SPIKE_TEXT_BASE) \
+			-m$(SPIKE_TEXT_BASE):0x100000,0x10001000:0x1000 --pc=$(SPIKE_TEXT_BASE) \
 			--log-commits -l --instructions=$$trace_records \
 			"$$spike_elf" > "$$spike_log" 2>&1; \
 		python3 "$(SOC_ROOT)/scripts/compare_spike_lockstep.py" \
 			--m32-trace "$$trace" \
 			--spike-log "$$spike_log" \
-			--stop-at-store 0x80040ff0; \
+			--stop-at-store 0x10001010; \
 	done; \
 	for test in $(CORE_C_TESTS); do \
 		hex="$(BUILD_DIR)/tests/$$test.hex"; \
@@ -599,13 +616,13 @@ test-spike-lockstep-mc: $(CORE_M_HEX) $(CORE_C_HEX) $(CORE_C_TRAP_HEX) $(BUILD_D
 			-o "$$spike_elf" "$(PROJECT_ROOT)/sw/tests/$$test.S"; \
 		trace_records=$$(wc -l < "$$trace"); \
 		cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" spike --isa=RV32IMC_Zbb_Zcb_Zcmp_Zcmt_Zicsr_Zifencei --priv=m \
-			-m$(SPIKE_TEXT_BASE):0x100000 --pc=$(SPIKE_TEXT_BASE) \
+			-m$(SPIKE_TEXT_BASE):0x100000,0x10001000:0x1000 --pc=$(SPIKE_TEXT_BASE) \
 			--log-commits -l --instructions=$$trace_records \
 			"$$spike_elf" > "$$spike_log" 2>&1; \
 		python3 "$(SOC_ROOT)/scripts/compare_spike_lockstep.py" \
 			--m32-trace "$$trace" \
 			--spike-log "$$spike_log" \
-			--stop-at-store 0x80040ff0; \
+			--stop-at-store 0x10001010; \
 	done; \
 	for test in $(CORE_C_TRAP_TESTS); do \
 		hex="$(BUILD_DIR)/tests/$$test.hex"; \
@@ -628,13 +645,13 @@ test-spike-lockstep-mc: $(CORE_M_HEX) $(CORE_C_HEX) $(CORE_C_TRAP_HEX) $(BUILD_D
 			-o "$$spike_elf" "$(PROJECT_ROOT)/sw/tests/$$test.S"; \
 		trace_records=$$(wc -l < "$$trace"); \
 		cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" spike --isa=RV32IMC_Zicsr_Zifencei --priv=m \
-			-m$(SPIKE_TEXT_BASE):0x100000 --pc=$(SPIKE_TEXT_BASE) \
+			-m$(SPIKE_TEXT_BASE):0x100000,0x10001000:0x1000 --pc=$(SPIKE_TEXT_BASE) \
 			--log-commits -l --instructions=$$trace_records \
 			"$$spike_elf" > "$$spike_log" 2>&1; \
 		python3 "$(SOC_ROOT)/scripts/compare_spike_lockstep.py" \
 			--m32-trace "$$trace" \
 			--spike-log "$$spike_log" \
-			--stop-at-store 0x80040ff0; \
+			--stop-at-store 0x10001010; \
 	done
 
 test-tcm: test-tcm-icarus test-tcm-verilator
@@ -1152,7 +1169,7 @@ $(BUILD_DIR)/tb_m32_core_debug.vvp: $(CORE_DEBUG_TB_SRCS)
 $(BUILD_DIR)/verilator_core_debug/Vtb_m32_core_debug: $(CORE_DEBUG_TB_SRCS)
 	@mkdir -p "$(BUILD_DIR)/verilator_core_debug"
 	@CCACHE_DISABLE=1 PATH="$(TOOLS_PATH)" verilator --binary --timing -Wall \
-		-Wno-UNUSEDSIGNAL \
+		-Wno-UNOPTFLAT -Wno-UNUSEDSIGNAL \
 		--top-module tb_m32_core_debug \
 		--Mdir "$(BUILD_DIR)/verilator_core_debug" \
 		$(CORE_DEBUG_TB_SRCS)
@@ -1180,7 +1197,7 @@ $(BUILD_DIR)/tb_m32_core_irq.vvp: $(CORE_IRQ_TB_SRCS)
 $(BUILD_DIR)/verilator_core_irq/Vtb_m32_core_irq: $(CORE_IRQ_TB_SRCS)
 	@mkdir -p "$(BUILD_DIR)/verilator_core_irq"
 	@CCACHE_DISABLE=1 PATH="$(TOOLS_PATH)" verilator --binary --timing -Wall \
-		-Wno-UNUSEDSIGNAL \
+		-Wno-UNOPTFLAT -Wno-UNUSEDSIGNAL \
 		--top-module tb_m32_core_irq \
 		--Mdir "$(BUILD_DIR)/verilator_core_irq" \
 		$(CORE_IRQ_TB_SRCS)
@@ -1483,6 +1500,43 @@ $(BUILD_DIR)/verilator_axi_subsystem_3x1/Vtb_m32_axi_subsystem_3x1: $(AXI_SUBSYS
 		--Mdir "$(BUILD_DIR)/verilator_axi_subsystem_3x1" \
 		$(AXI_SUBSYSTEM_3X1_TB_SRCS)
 
+$(BUILD_DIR)/tb_m32_axi_xbar_demo.vvp: $(AXI_XBAR_DEMO_TB_SRCS)
+	@mkdir -p "$(BUILD_DIR)"
+	@PATH="$(TOOLS_PATH)" iverilog -g2005-sv -Wall \
+		-o "$@" \
+		$(AXI_XBAR_DEMO_TB_SRCS)
+
+$(BUILD_DIR)/verilator_axi_xbar_demo/Vtb_m32_axi_xbar_demo: $(AXI_XBAR_DEMO_TB_SRCS)
+	@mkdir -p "$(BUILD_DIR)/verilator_axi_xbar_demo"
+	@CCACHE_DISABLE=1 PATH="$(TOOLS_PATH)" verilator --binary --timing -Wall \
+		-Wno-UNOPTFLAT -Wno-UNUSEDSIGNAL \
+		--top-module tb_m32_axi_xbar_demo \
+		--Mdir "$(BUILD_DIR)/verilator_axi_xbar_demo" \
+		$(AXI_XBAR_DEMO_TB_SRCS)
+
+# Every (spec -> generated module) pair; extend here when a spec is added.
+AXI_XBAR_SPECS := m32_axi_xbar_demo m32_axi_bus
+
+# Regenerate all checked-in crossbars from their YAML specs.
+gen-axi-xbar-demo:
+	@for name in $(AXI_XBAR_SPECS); do \
+		mod=$$(sed -n 's/^module:[[:space:]]*//p' "$(SOC_ROOT)/scripts/examples/$$name.yaml"); \
+		python3 "$(AXI_XBAR_GEN)" "$(SOC_ROOT)/scripts/examples/$$name.yaml" \
+			"$(SOC_ROOT)/rtl/axi/gen/$$mod.v"; \
+	done
+
+# Fail if any checked-in crossbar is stale w.r.t. its YAML spec.
+check-axi-xbar-gen:
+	@mkdir -p "$(BUILD_DIR)"; \
+	for name in $(AXI_XBAR_SPECS); do \
+		mod=$$(sed -n 's/^module:[[:space:]]*//p' "$(SOC_ROOT)/scripts/examples/$$name.yaml"); \
+		python3 "$(AXI_XBAR_GEN)" "$(SOC_ROOT)/scripts/examples/$$name.yaml" \
+			"$(BUILD_DIR)/$$mod.gen.v" >/dev/null; \
+		diff -u "$(SOC_ROOT)/rtl/axi/gen/$$mod.v" "$(BUILD_DIR)/$$mod.gen.v" \
+			|| { echo "check-axi-xbar-gen: $$mod STALE - run 'make gen-axi-xbar-demo'"; exit 1; }; \
+	done; \
+	echo "check-axi-xbar-gen: up to date"
+
 test-core: test-core-icarus test-core-verilator
 
 test-core-icarus: $(CORE_TEST_HEX) $(BUILD_DIR)/tb_m32_core_smoke.vvp
@@ -1759,7 +1813,7 @@ test-soc-debug-icarus: $(BUILD_DIR)/tb_m32_soc_axi_debug.vvp
 test-soc-debug-verilator: $(BUILD_DIR)/verilator_soc_debug/Vtb_m32_soc_axi_debug
 	@cd "$(SOC_ROOT)" && "$(BUILD_DIR)/verilator_soc_debug/Vtb_m32_soc_axi_debug"
 
-test-axi-icarus: $(BUILD_DIR)/tb_m32_uart_axi.vvp $(BUILD_DIR)/tb_m32_gpio_axi.vvp $(BUILD_DIR)/tb_m32_axi_bram.vvp $(BUILD_DIR)/tb_m32_clint_axi.vvp $(BUILD_DIR)/tb_m32_plic_axi.vvp $(BUILD_DIR)/tb_m32_axi_rom.vvp $(BUILD_DIR)/tb_m32_axi_read_arbiter_2x1.vvp $(BUILD_DIR)/tb_m32_lsu_axi_adapter.vvp $(BUILD_DIR)/tb_m32_axi_interconnect_2x1_priority.vvp $(BUILD_DIR)/tb_m32_axi_subsystem.vvp $(BUILD_DIR)/tb_m32_axi_subsystem_3x1.vvp $(BUILD_DIR)/tb_m32_debug_module_axi.vvp $(BUILD_DIR)/tb_m32_soc_axi_debug.vvp
+test-axi-icarus: $(BUILD_DIR)/tb_m32_uart_axi.vvp $(BUILD_DIR)/tb_m32_gpio_axi.vvp $(BUILD_DIR)/tb_m32_axi_bram.vvp $(BUILD_DIR)/tb_m32_clint_axi.vvp $(BUILD_DIR)/tb_m32_plic_axi.vvp $(BUILD_DIR)/tb_m32_axi_rom.vvp $(BUILD_DIR)/tb_m32_axi_read_arbiter_2x1.vvp $(BUILD_DIR)/tb_m32_lsu_axi_adapter.vvp $(BUILD_DIR)/tb_m32_axi_interconnect_2x1_priority.vvp $(BUILD_DIR)/tb_m32_axi_subsystem.vvp $(BUILD_DIR)/tb_m32_axi_subsystem_3x1.vvp $(BUILD_DIR)/tb_m32_axi_xbar_demo.vvp $(BUILD_DIR)/tb_m32_debug_module_axi.vvp $(BUILD_DIR)/tb_m32_soc_axi_debug.vvp
 	@cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" vvp "$(BUILD_DIR)/tb_m32_uart_axi.vvp"
 	@cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" vvp "$(BUILD_DIR)/tb_m32_gpio_axi.vvp"
 	@cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" vvp "$(BUILD_DIR)/tb_m32_axi_bram.vvp"
@@ -1771,10 +1825,11 @@ test-axi-icarus: $(BUILD_DIR)/tb_m32_uart_axi.vvp $(BUILD_DIR)/tb_m32_gpio_axi.v
 	@cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" vvp "$(BUILD_DIR)/tb_m32_axi_interconnect_2x1_priority.vvp"
 	@cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" vvp "$(BUILD_DIR)/tb_m32_axi_subsystem.vvp"
 	@cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" vvp "$(BUILD_DIR)/tb_m32_axi_subsystem_3x1.vvp"
+	@cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" vvp "$(BUILD_DIR)/tb_m32_axi_xbar_demo.vvp"
 	@cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" vvp "$(BUILD_DIR)/tb_m32_debug_module_axi.vvp"
 	@cd "$(SOC_ROOT)" && PATH="$(TOOLS_PATH)" vvp "$(BUILD_DIR)/tb_m32_soc_axi_debug.vvp"
 
-test-axi-verilator: $(BUILD_DIR)/verilator/Vtb_m32_uart_axi $(BUILD_DIR)/verilator_gpio_axi/Vtb_m32_gpio_axi $(BUILD_DIR)/verilator_axi_bram/Vtb_m32_axi_bram $(BUILD_DIR)/verilator_clint_axi/Vtb_m32_clint_axi $(BUILD_DIR)/verilator_plic_axi/Vtb_m32_plic_axi $(BUILD_DIR)/verilator_axi_rom/Vtb_m32_axi_rom $(BUILD_DIR)/verilator_axi_read_arb/Vtb_m32_axi_read_arbiter_2x1 $(BUILD_DIR)/verilator_lsu_axi/Vtb_m32_lsu_axi_adapter $(BUILD_DIR)/verilator_axi_2x1_priority/Vtb_m32_axi_interconnect_2x1_priority $(BUILD_DIR)/verilator_axi_subsystem/Vtb_m32_axi_subsystem $(BUILD_DIR)/verilator_axi_subsystem_3x1/Vtb_m32_axi_subsystem_3x1 $(BUILD_DIR)/verilator_debug_dm/Vtb_m32_debug_module_axi $(BUILD_DIR)/verilator_soc_debug/Vtb_m32_soc_axi_debug
+test-axi-verilator: $(BUILD_DIR)/verilator/Vtb_m32_uart_axi $(BUILD_DIR)/verilator_gpio_axi/Vtb_m32_gpio_axi $(BUILD_DIR)/verilator_axi_bram/Vtb_m32_axi_bram $(BUILD_DIR)/verilator_clint_axi/Vtb_m32_clint_axi $(BUILD_DIR)/verilator_plic_axi/Vtb_m32_plic_axi $(BUILD_DIR)/verilator_axi_rom/Vtb_m32_axi_rom $(BUILD_DIR)/verilator_axi_read_arb/Vtb_m32_axi_read_arbiter_2x1 $(BUILD_DIR)/verilator_lsu_axi/Vtb_m32_lsu_axi_adapter $(BUILD_DIR)/verilator_axi_2x1_priority/Vtb_m32_axi_interconnect_2x1_priority $(BUILD_DIR)/verilator_axi_subsystem/Vtb_m32_axi_subsystem $(BUILD_DIR)/verilator_axi_subsystem_3x1/Vtb_m32_axi_subsystem_3x1 $(BUILD_DIR)/verilator_axi_xbar_demo/Vtb_m32_axi_xbar_demo $(BUILD_DIR)/verilator_debug_dm/Vtb_m32_debug_module_axi $(BUILD_DIR)/verilator_soc_debug/Vtb_m32_soc_axi_debug
 	@cd "$(SOC_ROOT)" && "$(BUILD_DIR)/verilator/Vtb_m32_uart_axi"
 	@cd "$(SOC_ROOT)" && "$(BUILD_DIR)/verilator_gpio_axi/Vtb_m32_gpio_axi"
 	@cd "$(SOC_ROOT)" && "$(BUILD_DIR)/verilator_axi_bram/Vtb_m32_axi_bram"
@@ -1786,6 +1841,7 @@ test-axi-verilator: $(BUILD_DIR)/verilator/Vtb_m32_uart_axi $(BUILD_DIR)/verilat
 	@cd "$(SOC_ROOT)" && "$(BUILD_DIR)/verilator_axi_2x1_priority/Vtb_m32_axi_interconnect_2x1_priority"
 	@cd "$(SOC_ROOT)" && "$(BUILD_DIR)/verilator_axi_subsystem/Vtb_m32_axi_subsystem"
 	@cd "$(SOC_ROOT)" && "$(BUILD_DIR)/verilator_axi_subsystem_3x1/Vtb_m32_axi_subsystem_3x1"
+	@cd "$(SOC_ROOT)" && "$(BUILD_DIR)/verilator_axi_xbar_demo/Vtb_m32_axi_xbar_demo"
 	@cd "$(SOC_ROOT)" && "$(BUILD_DIR)/verilator_debug_dm/Vtb_m32_debug_module_axi"
 	@cd "$(SOC_ROOT)" && "$(BUILD_DIR)/verilator_soc_debug/Vtb_m32_soc_axi_debug"
 
@@ -1956,7 +2012,7 @@ test-xip-exec-icarus: $(BUILD_DIR)/tb_m32_crc_boot.vvp $(XIP_EXEC_BOOT_HEX) $(XI
 		+flash_hex="$(XIP_EXEC_FLASH_HEX)" +timeout_cycles=1000000 \
 		| awk '{ print } /XIP_EXEC_MARKER: 0x00000001/{ marker = 1 } /PASS: xip_exec/{ pass = 1 } /FAIL: trap/{ trap = 1 } END { if (!(marker && pass) || trap) exit 1 }'
 
-regress: lint test-unit test-compliance test-arch-generated test-axi test-sw test-sw-axi test-crc-boot-verilator test-xip-exec-verilator
+regress: lint check-axi-xbar-gen test-unit test-compliance test-arch-generated test-axi test-sw test-sw-axi test-crc-boot-verilator test-xip-exec-verilator
 	@echo "Regression completed."
 
 clean:

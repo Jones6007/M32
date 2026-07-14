@@ -266,7 +266,7 @@ module tb_m32_core_debug;
         end
 
         reset_core();
-        dut.csr_dcsr_q[15] = 1'b1;
+        dut.u_csr.csr_dcsr_q[15] = 1'b1;
         expect_entry(3'd3);
         if (dut.csr_dpc_q != (RESET_VECTOR + 32'h8)) begin
             $fatal(1, "FAIL: ebreak dpc expected=0x%08x observed=0x%08x",
@@ -276,15 +276,15 @@ module tb_m32_core_debug;
         reset_core();
         request_debug_entry();
         expect_entry(3'd1);
-        dut.csr_dcsr_q[2] = 1'b1;
+        dut.u_csr.csr_dcsr_q[2] = 1'b1;
         wait_debug_mode_clear();
         saw_debug_fetch = 1'b0;
         dbg_halted_store_count = 32'b0;
         expect_entry(3'd4);
 
         reset_core();
-        dut.csr_tdata1_q = 32'h2000_1044;
-        dut.csr_tdata2_q = RESET_VECTOR + 32'h4;
+        dut.u_csr.csr_tdata1_q = 32'h2000_1044;
+        dut.u_csr.csr_tdata2_q = RESET_VECTOR + 32'h4;
         expect_entry(3'd2);
         if (dut.csr_dpc_q != (RESET_VECTOR + 32'h4)) begin
             $fatal(1, "FAIL: trigger dpc expected=0x%08x observed=0x%08x",

@@ -1,4 +1,12 @@
 rtl/core/m32_core.v
+rtl/core/m32_divider.v
+rtl/core/m32_branch_predict.v
+rtl/core/m32_csr.v
+rtl/core/m32_alu.v
+rtl/core/m32_lsu.v
+rtl/core/m32_fetch.v
+rtl/core/m32_regfile.v
+rtl/core/m32_decoder.v
 rtl/core/m32_lsu_axi_adapter.v
 rtl/core/m32_ifetch_buffer.v
 rtl/core/m32_ifetch_prefetch_buffer.v
@@ -9,6 +17,8 @@ rtl/axi/m32_axi_arbiter_2x1.v
 rtl/axi/m32_axi_read_arbiter_2x1.v
 rtl/axi/m32_axi_interconnect_2x1.v
 rtl/axi/m32_axi_interconnect_3x1.v
+rtl/axi/gen/m32_axi_xbar_demo.v
+rtl/axi/gen/m32_axi_bus_xbar.v
 rtl/mem/m32_tcm.v
 rtl/mem/m32_axi_bram.v
 rtl/mem/m32_axi_rom.v
@@ -22,4 +32,5 @@ rtl/periph/m32_plic_axi.v
 rtl/periph/m32_gpio_axi.v
 rtl/periph/m32_spi_flash_axi.v
 rtl/top/m32_soc_top.v
+rtl/top/m32_core_cluster.v
 rtl/top/m32_soc_axi_top.v

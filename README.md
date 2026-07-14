@@ -1,9 +1,17 @@
 # M32 SoC
 
 M32 is a single-issue, 3-stage RISC-V (RV32IM_Zicsr_Zifencei + Zce) machine-mode
-SoC with a RISC-V Debug v0.13.2 module, targeting the TUL PYNQ-Z2 board
-(Zynq-7020, 50 MHz fabric clock). CoreMark/MHz = 2.188 (TCM-resident, measured
-on board).
+SoC with a RISC-V Debug v0.13.2 module and a generated AXI partial crossbar,
+targeting the TUL PYNQ-Z2 board (Zynq-7020, 48 MHz fabric clock). CoreMark/MHz =
+2.587 (TCM-resident, measured on board).
+
+![M32 SoC block diagram](soc/docs/manual/figures/fig1_soc_block.svg)
+
+The core cluster (core + I/D-TCM + debug) exposes three AXI masters
+(instruction fetch, data, debug SBA) into a generated partial crossbar
+(`m32_axi_bus_xbar`) that reaches ROM / BRAM / XIP and the low-speed peripheral
+subtree. See [`soc/docs/memory_map.md`](soc/docs/memory_map.md) for the address
+map and [`soc/docs/fpga_pynq_z2.md`](soc/docs/fpga_pynq_z2.md) for board results.
 
 ## Where to start
 

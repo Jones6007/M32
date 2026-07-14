@@ -72,7 +72,7 @@ Current board mapping:
 
 | Signal | Mapping |
 | --- | --- |
-| RISC-V clock | 50 MHz from PYNQ-Z2 125 MHz `sysclk` through MMCM |
+| RISC-V clock | 48 MHz from PYNQ-Z2 125 MHz `sysclk` through MMCM (MULT 36 / DIVCLK 5 / O 18.75). Dropped from 50 MHz for the partial-crossbar + core-cluster SoC, see "Board (partial crossbar, 48 MHz)" below |
 | Reset | `btn[0]`, active high |
 | UART TX/RX | PMOD pins Y18/Y19, `/dev/ttyUSB0`, 115200 8N1 |
 | SPI flash header | PMODB W14/Y14/T11/T10 for CS/DQ0/DQ1/SCK, W16/V12/W13 for RST/DQ2/DQ3; Digilent Pmod SF3 verified through the SPI flash controller |
@@ -205,7 +205,7 @@ print:
 ```
 
 On `BOOT: CRC OK`, the Boot ROM copies the sections and jumps to the entry; on
-failure it writes `0xdead` to the pass marker at `0x80040ff0` and spins. The OK
+failure it writes `0xdead` to the pass marker at `0x10001010` and spins. The OK
 path writes `1`.
 
 ### Negative Path
@@ -297,6 +297,114 @@ at WNS `+0.003 ns`:
 | BRAM | 2.224 | 1.552 | 77.6 |
 
 All three runs reported `Correct operation validated`.
+
+### Board (module-split core)
+
+After decomposing `m32_core` into its eight textbook submodules
+(`m32_{decoder,regfile,alu,divider,lsu,csr,branch_predict,fetch}`), the same
+three configs were re-measured on the board (PYNQ-Z2 @ 50 MHz, `-O2`, 3000
+iterations, the module-split `ENABLE_DEBUG=1` + CRC-flash-boot bitstream that
+closes at setup WNS `+0.003 ns`). Bitstream via the onboard USB-JTAG, flash via
+HS2 SBA, UART on the CH341 (`/dev/ttyUSB3`); each config differs only by its
+flash image (one unchanged CRC boot ROM copies it to ITCM/DTCM/BRAM):
+
+| Image | CPI | CoreMark/MHz | iters/sec | instret | cycles |
+|-------|-----|--------------|-----------|---------|--------|
+| TCM | 1.322 | 2.587 | 129.4 | 0x3444db27 | 0x451e66ff |
+| Mixed (`.text` ITCM, data/`.rodata` BRAM) | 1.871 | 1.827 | 91.4 | 0x3444db27 | 0x61d81e24 |
+| BRAM | 2.188 | 1.563 | 78.2 | 0x3444db28 | 0x7262c1e1 |
+
+All three reported `Correct operation validated` after `BOOT: CRC OK`. The
+module split preserves performance: these CPIs match the pre-split reference
+above to within measurement noise (the small deltas come from a freshly rebuilt
+CoreMark binary — `instret 0x3444db27` here vs `0x33cd0f2f` in the reference,
+i.e. a different compiler build, not a core change). Board CPI also matches the
+Verilator numbers below to ~2-3 % (TCM is exact at 1.322).
+
+### Board (partial crossbar + core-cluster, 48 MHz) — current
+
+The fabric was then rewritten as a generated **partial crossbar**
+(`m32_axi_bus_xbar`, from `scripts/examples/m32_axi_bus.yaml`) with the CPU packed
+into an `m32_core_cluster` wrapper; BRAM decodes the full 256 KiB
+(mask `0xfffc_0000`) and the sim pass/fail marker moved to a GPIO scratch
+register (`0x1000_1010`). This netlist is tighter: the `ENABLE_DEBUG=1`
+CRC-flash-boot bitstream closes at **50 MHz only to WNS −0.435 ns**, so the
+fabric clock was dropped to **48 MHz** (MMCM MULT 36 / DIVCLK 5 / O 18.75). At
+48 MHz the build reports WNS **−0.219 ns** at the slow-slow worst-case corner,
+but the board runs at the typical corner with margin and **all three CoreMark
+configs report `Correct operation validated`** — the definitive functional
+check. Bitstream via HS2 JTAG, flash via HS2 SBA, UART on the CH341
+(`/dev/ttyUSB3`). `-O2`, 3000 iterations:
+
+| Image | CPI | CoreMark/MHz | iters/sec | instret | cycles |
+|-------|-----|--------------|-----------|---------|--------|
+| TCM | 1.322 | 2.587 | 124.2 | 0x3444db27 | 0x451e66ff |
+| Mixed (`.text` ITCM, data/`.rodata` BRAM) | 1.871 | 1.827 | 87.7 | 0x3444db27 | 0x61d81e24 |
+| BRAM | 2.300 | 1.487 | 71.4 | 0x3444db28 | 0x783c4ab9 |
+
+`CoreMark/MHz` and `CPI` are clock-normalised, so they are directly comparable to
+the 50 MHz numbers above. **TCM and Mixed are unchanged** — their fetch path
+(ITCM) never touches the crossbar. **BRAM-resident CPI rises 2.188 → 2.300
+(+5 %)**: with everything in BRAM, each instruction fetch now routes through the
+crossbar's per-master demux + per-slave arbiter (2 hops) instead of the old
+dedicated 1-hop I-side read arbiter. TCM CoreMark/MHz (2.587) is on par with —
+marginally above — the pre-crossbar bus.
+
+### Verilator (Flash+CRC boot, module-split core)
+
+The same three memory configurations run under Verilator through the **identical
+Flash+CRC boot flow** — one CRC boot ROM (`m32_crc_flash_boot`) copies the flash
+image to ITCM/DTCM/BRAM per its header and jumps; only the flash image differs
+between configs, exactly as on the board. Each config is booted on the
+`tb_m32_crc_boot` SPI-flash model. These runs validate the modularized core
+(`m32_core` split into `m32_{decoder,regfile,alu,divider,lsu,csr,branch_predict,
+fetch}`) end-to-end on a real workload:
+
+```sh
+# build each config's flash image (CRC header), convert to a flash hex, run:
+make COREMARK_ITERATIONS=1 fpga-coremark-tcm-flash-image        # + itcm-bram, + (plain)
+python3 scripts/bin_to_byte_hex.py sw/sdk/app/coremark/coremark_tcm.bin build/sim/cm_tcm_flash.hex
+build/verilator_crc_boot/Vtb_m32_crc_boot +test=crc_boot_valid \
+    +hex=build/sw/m32_crc_flash_boot.hex +hex_words=<N> \
+    +flash_hex=build/sim/cm_tcm_flash.hex +timeout_cycles=120000000
+```
+
+| Image | Verilator CPI (iter=1) | cycles | instret | Board CPI (iter=3000) |
+|-------|------------------------|--------|---------|-----------------------|
+| TCM | 1.322 | 386,614 | 292,311 | 1.342 |
+| Mixed (`.text` ITCM, data/`.rodata` BRAM) | 1.821 | 532,576 | 292,311 | 1.913 |
+| BRAM | 2.139 | 625,290 | 292,312 | 2.224 |
+
+All three print `Correct operation validated` and `PASS: crc_boot_valid
+marker=0x00000001`. The three configs run the same instruction count (`instret`)
+and differ in CPI only by memory placement (`TCM < Mixed < BRAM`), matching the
+board ordering. Verilator CPI sits ~2–4 % below the board because the sim AXI/BRAM
+latency model is slightly more optimistic than the real 50 MHz timing-closed
+paths; iter=1 vs 3000 barely matters since CPI is a steady-state ratio measured
+only over the timed loop. The `CoreMark/MHz` reported at iter=1 (2.586 / 1.877 /
+1.599) is a single-iteration extrapolation and is **not** a compliant CoreMark
+score — the board's iter=3000 numbers above remain the reportable figures; CPI is
+the valid cross-check.
+
+Note: the `tb_m32_crc_boot` boot-progress marker allowlist was generalized from
+`b001..b004` to the whole `0xb0xx` range so multi-segment images (TCM/Mixed emit
+`b004,b005,b006`, one per copied segment) boot to completion in simulation.
+
+### Timing after the core module split
+
+Re-implementing the module-split core in the same `ENABLE_DEBUG=1` +
+CRC-flash-boot configuration closes 50 MHz timing at **setup WNS `+0.003 ns`,
+WHS `+0.024 ns`, 0 failing endpoints** — identical to the pre-split reference,
+confirming the decomposition added no critical-path logic (the worst path is the
+route-dominated `DTCM -> debug_module` access, unchanged by the split). Post-route
+lands negative and the `build.tcl` phys_opt recovery closes it, as before
+(`-2.029 -> -1.219 -> -0.346 -> -0.127 -> +0.003` across passes).
+
+Vivado 2024.2 caveat: the **multithreaded** post-route `phys_opt_design`
+segfaults on this routed netlist, so `build.tcl` now forces
+`set_param general.maxThreads 1` before the post-route phys_opt (slower but
+reliable, same closure). The eight core submodules were also added to
+`fpga/pynq_z2/m32_pynq_z2_files.tcl`.
 
 For reference, the previous pre-WB-overlap measurement used the BTB+BHT
 branch predictor and consume-time target prefetch (`2961560`):

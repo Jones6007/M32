@@ -22,7 +22,7 @@ Naming convention:
 Generated hex files are produced by `soc/scripts/asm_to_hex.sh` under
 `soc/build/tests/`.
 
-The current simulation pass/fail convention uses a store to `0x80040ff0`.
+The current simulation pass/fail convention uses a store to `0x10001010`.
 Expected-trap tests use the testbench `+expect_trap=1` plusarg instead of the
 magic-address pass path.
 

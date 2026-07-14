@@ -59,14 +59,14 @@ _start:
     bne  x4, x0, fail
 
 pass:
-    li   x1, 0x80040ff0
+    li   x1, 0x10001010
     addi x2, x0, 1
     sw   x2, 0(x1)
 1:
     jal  x0, 1b
 
 fail:
-    li   x1, 0x80040ff0
+    li   x1, 0x10001010
     addi x2, x0, 2
     sw   x2, 0(x1)
 1:

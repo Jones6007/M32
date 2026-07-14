@@ -73,14 +73,14 @@ jalr_target:
     bne  x1, x5, fail
 
 pass:
-    li   x1, 0x80040ff0
+    li   x1, 0x10001010
     addi x2, x0, 1
     sw   x2, 0(x1)
 3:
     jal  x0, 3b
 
 fail:
-    li   x1, 0x80040ff0
+    li   x1, 0x10001010
     addi x2, x0, 2
     sw   x2, 0(x1)
 4:

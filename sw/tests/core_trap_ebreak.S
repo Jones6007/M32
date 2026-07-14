@@ -3,7 +3,7 @@
 _start:
     ebreak
 
-    li   x21, 0x80040ff0
+    li   x21, 0x10001010
     addi x20, x0, -1
     sw   x20, 0(x21)
 fail_loop:

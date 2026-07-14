@@ -123,8 +123,8 @@ under contention.
 - Add UART smoke path.
 - Move firmware execution toward SoC-level memory map. AXI-backed firmware smoke,
   direct local-memory smoke, local core regression, and local compliance-style
-  tests now use target reset `0x8000_0000` plus BRAM pass magic at
-  `0x8004_0ff0`.
+  tests now use target reset `0x8000_0000` plus GPIO scratch pass marker at
+  `0x1000_1010`.
 
 Exit criteria:
 
@@ -171,7 +171,7 @@ Exit criteria:
 - AXI-backed SoC firmware fetch path uses the instruction prefetch buffer,
   Boot ROM reset fetch, optional 16 KiB ITCM fetch, and shared ROM/BRAM AXI
   read path for non-TCM addresses. CLINT is at `0x0200_0000`, DTCM at
-  `0x8002_0000`, and BRAM data/pass magic under `0x8004_0000`. Done and
+  `0x8002_0000`, and BRAM data under `0x8004_0000`. Done and
   covered by `test-sw-axi`; current UART firmware smoke is about 71 cycles, and
   `SOC_AXI_FW_MAX_CYCLES=80` guards against cycle-count regressions.
 

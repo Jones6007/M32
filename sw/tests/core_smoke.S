@@ -18,14 +18,14 @@ loop:
     bne  x7, x0, loop
 
     addi x8, x0, 1
-    li   x9, 0x80040ff0
+    li   x9, 0x10001010
     sw   x8, 0(x9)
 
 done:
     jal  x0, done
 
 fail:
-    li   x9, 0x80040ff0
+    li   x9, 0x10001010
     addi x8, x0, -1
     sw   x8, 0(x9)
     jal  x0, fail

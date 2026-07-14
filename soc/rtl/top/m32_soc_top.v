@@ -19,7 +19,7 @@ module m32_soc_top #(
     output wire [31:0] trap_cause
 );
     localparam [31:0] RESET_VECTOR = 32'h8000_0000;
-    localparam [31:0] SIM_MAGIC_ADDR = 32'h8004_0ff0;
+    localparam [31:0] SIM_MAGIC_ADDR = 32'h1000_1010;
     localparam [31:0] UART_BASE = 32'h1000_0000;
     localparam [31:0] UART_MASK = 32'hffff_f000;
 
@@ -34,7 +34,12 @@ module m32_soc_top #(
     wire        imem_resp_ready;
     /* verilator lint_on UNUSEDSIGNAL */
     wire        imem_resp_err;
+    // dmem_valid participates in the same apparent (non-synthesizable) request/
+    // response loop waived on dmem_resp_valid below; the core's decode gates
+    // dmem_valid with dmem_resp_valid, so the SCC representative can land here.
+    /* verilator lint_off UNOPTFLAT */
     wire        dmem_valid;
+    /* verilator lint_on UNOPTFLAT */
     wire        dmem_we;
     wire [31:0] dmem_addr;
     wire [31:0] dmem_wdata;

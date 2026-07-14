@@ -7,8 +7,8 @@ the SoC can run a compliance-style flow now.
 
 Current pass/fail ABI:
 
-- pass: store `0x00000001` to `0x80040ff0`
-- fail: store any other value to `0x80040ff0`
+- pass: store `0x00000001` to `0x10001010`
+- fail: store any other value to `0x10001010`
 
 Run:
 

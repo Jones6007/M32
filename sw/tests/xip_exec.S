@@ -8,7 +8,7 @@ _start:
     addi t0, t0, -1
     bnez t0, 1b
 
-    li t1, 0x80040ff0
+    li t1, 0x10001010
     li t2, 1
     sw t2, 0(t1)
 2:

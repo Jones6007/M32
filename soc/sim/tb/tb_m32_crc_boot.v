@@ -180,8 +180,8 @@ module tb_m32_crc_boot;
             dut.boot_rom.mem[idx] = 32'h0000_0013;
         end
         for (idx = 0; idx < TCM_WORDS; idx = idx + 1) begin
-            dut.itcm.mem[idx] = 32'h0000_0013;
-            dut.dtcm.mem[idx] = 32'b0;
+            dut.u_cluster.itcm.mem[idx] = 32'h0000_0013;
+            dut.u_cluster.dtcm.mem[idx] = 32'b0;
         end
 
         boot_hex_path = "build/sw/m32_crc_flash_boot.hex";
@@ -250,10 +250,11 @@ module tb_m32_crc_boot;
                 end else begin
                     $display("\nCRC_BOOT_MARKER: 0x%08x", sim_pass_value);
                 end
-                if ((sim_pass_value == 32'h0000_b001) ||
-                    (sim_pass_value == 32'h0000_b002) ||
-                    (sim_pass_value == 32'h0000_b003) ||
-                    (sim_pass_value == 32'h0000_b004)) begin
+                if ((sim_pass_value & 32'hffff_ff00) == 32'h0000_b000) begin
+                    // CRC boot ROM progress marker (0xb0xx): mark(0xb004+idx)
+                    // fires once per copied segment, so multi-segment flash
+                    // images (e.g. TCM: .text->ITCM, .rodata/.data->DTCM) emit
+                    // b004, b005, ... before the application runs. Ignore them.
                 end else if (sim_pass_value != expect_marker) begin
                     $display("FAIL: expected marker 0x%08x", expect_marker);
                     $fatal(1);
@@ -287,7 +288,7 @@ module tb_m32_crc_boot;
 
             if (cycle > timeout_cycles) begin
                 $display("\nFAIL: timeout pc=0x%08x if_ar=0x%08x xip_arvalid=%0d xip_arready=%0d",
-                         dut.core.if_pc_q, dut.ifetch_axi_araddr,
+                         dut.u_cluster.core.if_pc_q, dut.ifetch_axi_araddr,
                          dut.spi_xip_axi_arvalid, dut.spi_xip_axi_arready);
                 $fatal(1);
             end

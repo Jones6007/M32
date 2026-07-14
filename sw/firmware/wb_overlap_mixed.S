@@ -44,12 +44,12 @@ uart_loop:
 
 pass:
     li   t0, 1
-    li   t1, 0x80040ff0
+    li   t1, 0x10001010
     sw   t0, 0(t1)
 1:  j 1b
 
 fail:
     li   t0, -1
-    li   t1, 0x80040ff0
+    li   t1, 0x10001010
     sw   t0, 0(t1)
 2:  j 2b

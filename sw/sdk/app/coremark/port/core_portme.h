@@ -90,7 +90,7 @@ typedef ee_u64 CORE_TICKS;
 #define ITERATIONS 2000
 #endif
 
-#define CLOCKS_PER_SEC 50000000UL
+#define CLOCKS_PER_SEC 48000000UL
 
 extern ee_u32 default_num_contexts;
 

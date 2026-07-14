@@ -23,12 +23,12 @@ _start:
 
 pass:
     li   x20, 1
-    li   x21, 0x80040ff0
+    li   x21, 0x10001010
     sw   x20, 0(x21)
 1:  j 1b
 
 fail:
     li   x20, -1
-    li   x21, 0x80040ff0
+    li   x21, 0x10001010
     sw   x20, 0(x21)
 2:  j 2b

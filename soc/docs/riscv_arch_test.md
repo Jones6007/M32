@@ -117,7 +117,7 @@ Current core constraints:
 - machine-mode CSR instruction support for the current local test envelope
 - trap entry/return support for local CSR tests
 - IALIGN=16 when RVC is enabled
-- local simulation pass/fail magic address: `0x80040ff0`
+- local simulation pass/fail magic address: `0x10001010`
 - reset PC: `0x80000000`
 
 Official privileged tests that depend on a fuller machine-mode certification

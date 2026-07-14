@@ -125,8 +125,8 @@ module tb_m32_soc_axi_uart;
             dut.boot_rom.mem[idx] = 32'h0000_0013;
         end
         for (idx = 0; idx < TCM_WORDS; idx = idx + 1) begin
-            dut.itcm.mem[idx] = 32'h0000_0013;
-            dut.dtcm.mem[idx] = 32'b0;
+            dut.u_cluster.itcm.mem[idx] = 32'h0000_0013;
+            dut.u_cluster.dtcm.mem[idx] = 32'b0;
         end
 
         hex_path = "build/sw/uart_hello.hex";
@@ -218,12 +218,12 @@ module tb_m32_soc_axi_uart;
         end
         if (itcm_hex_words > 0) begin
             $display("ITCM: %0s base_word=%0d", itcm_hex_path, itcm_base_word);
-            $readmemh(itcm_hex_path, dut.itcm.mem,
+            $readmemh(itcm_hex_path, dut.u_cluster.itcm.mem,
                       itcm_base_word, itcm_base_word + itcm_hex_last_word);
         end
         if (dtcm_hex_words > 0) begin
             $display("DTCM: %0s base_word=%0d", dtcm_hex_path, dtcm_base_word);
-            $readmemh(dtcm_hex_path, dut.dtcm.mem,
+            $readmemh(dtcm_hex_path, dut.u_cluster.dtcm.mem,
                       dtcm_base_word, dtcm_base_word + dtcm_hex_last_word);
         end
 
@@ -243,11 +243,11 @@ module tb_m32_soc_axi_uart;
     always @(posedge clk) begin
         if (rst_n) begin
             cycle <= cycle + 1;
-            if (dut.core.retire_valid) begin
+            if (dut.u_cluster.core.retire_valid) begin
                 retire_count <= retire_count + 1;
             end
             if (uart_irq_test != 0) begin
-                if (dut.core.csr_mcause_q == 32'h8000_000b) begin
+                if (dut.u_cluster.core.csr_mcause_q == 32'h8000_000b) begin
                     uart_irq_seen_mcause <= 1;
                 end
                 if (dut.plic.claimed_q[1]) begin
@@ -365,29 +365,26 @@ module tb_m32_soc_axi_uart;
 
             if (cycle > timeout_cycles) begin
                 $display("\nFAIL: timeout pc=0x%08x idex_valid=%0d idex_pc=0x%08x wb_valid=%0d wb_pc=0x%08x",
-                         dut.core.if_pc_q, dut.core.idex_valid_q, dut.core.idex_pc_q,
-                         dut.core.wb_valid_q, dut.core.wb_pc_q);
+                         dut.u_cluster.core.if_pc_q, dut.u_cluster.core.idex_valid_q, dut.u_cluster.core.idex_pc_q,
+                         dut.u_cluster.core.wb_valid_q, dut.u_cluster.core.wb_pc_q);
                 $display("CSR: mstatus=0x%08x mie=0x%08x mip=0x%08x mtvec=0x%08x mepc=0x%08x mcause=0x%08x",
-                         dut.core.csr_mstatus_q, dut.core.csr_mie_q, dut.core.csr_mip_view,
-                         dut.core.csr_mtvec_q, dut.core.csr_mepc_q, dut.core.csr_mcause_q);
+                         dut.u_cluster.core.u_csr.csr_mstatus_q, dut.u_cluster.core.u_csr.csr_mie_q, dut.u_cluster.core.u_csr.csr_mip_view,
+                         dut.u_cluster.core.csr_mtvec_q, dut.u_cluster.core.csr_mepc_q, dut.u_cluster.core.csr_mcause_q);
                 $display("CLINT: msip=0x%08x mtimecmp=0x%016x mtime=0x%016x timer_irq=%0d software_irq=%0d",
                          dut.clint.msip_q, dut.clint.mtimecmp_q, dut.clint.mtime_q,
                          dut.timer_irq, dut.software_irq);
                 $display("UART_IRQ: rx_count=%0d ier=0x%0x irq=%0d plic_pending=0x%08x plic_enable=0x%08x plic_ext=%0d ext_irq=%0d",
                          dut.uart.uart.rx_count, dut.uart.uart.ier, dut.uart.irq,
                          dut.plic.pending_q, dut.plic.enable_q, dut.plic.external_irq, dut.external_irq);
-                $display("IF_AXI: araddr=0x%08x arvalid=%0d arready=%0d rvalid=%0d rready=%0d resp=0x%0x sel=%0d err=%0d",
+                $display("IF_AXI: araddr=0x%08x arvalid=%0d arready=%0d rvalid=%0d rready=%0d resp=0x%0x",
                          dut.ifetch_axi_araddr, dut.ifetch_axi_arvalid, dut.ifetch_axi_arready,
-                         dut.ifetch_axi_rvalid, dut.ifetch_axi_rready, dut.ifetch_axi_rresp,
-                         dut.ifetch_resp_sel, dut.ifetch_err_valid);
-                $display("BRAM_ARB: out=%0d grant=%0d s0_arv=%0d s0_arr=%0d s1_arv=%0d s1_arr=%0d m_arv=%0d m_arr=%0d m_rv=%0d m_rr=%0d",
-                         dut.bram_read_arb.outstanding, dut.bram_read_arb.grant_sel,
-                         dut.ifetch_bram_axi_arvalid, dut.ifetch_bram_axi_arready,
-                         dut.dbram_axi_arvalid, dut.dbram_axi_arready,
+                         dut.ifetch_axi_rvalid, dut.ifetch_axi_rready, dut.ifetch_axi_rresp);
+                $display("BRAM_ARB: rd_busy=%0d wr_busy=%0d m_arv=%0d m_arr=%0d m_rv=%0d m_rr=%0d",
+                         dut.u_bus_xbar.u_arb_bram.rd_busy, dut.u_bus_xbar.u_arb_bram.wr_busy,
                          dut.bram_axi_arvalid, dut.bram_axi_arready,
                          dut.bram_axi_rvalid, dut.bram_axi_rready);
                 $display("LSU: state=%0d req_valid=%0d req_ready=%0d addr=0x%08x we=%0d resp_valid=%0d resp_ready=%0d resp_err=%0d",
-                         dut.lsu_axi.state, dut.dmem_valid, dut.dmem_ready, dut.dmem_addr, dut.dmem_we,
+                         dut.u_cluster.lsu_axi.state, dut.dmem_valid, dut.dmem_ready, dut.dmem_addr, dut.dmem_we,
                          dut.dmem_resp_valid, dut.dmem_resp_ready, dut.dmem_resp_err);
                 $fatal(1);
             end

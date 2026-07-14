@@ -8,11 +8,11 @@ linker scripts, firmware headers, and `AGENT.md`.
 | Boot ROM | `0x8000_0000` | 8 KiB target | AXI4-Lite wrapper available plus local fetch port | Reset fetch target; AXI-backed SoC firmware smoke should fetch through `m32_ifetch_prefetch_buffer`, I-side AXI read adapter, ROM read arbiter, and the Boot ROM AXI read port; AXI read path supports back-to-back reads |
 | ITCM | `0x8001_0000` | 16 KiB | core-local target | Instruction TCM target. `m32_tcm` is implemented and used by the direct SoC local path behind `m32_ifetch_prefetch_buffer`; the AXI-backed SoC also decodes this range before the I-side AXI adapter. The AXI-backed top gives D-side accesses priority on the shared ITCM port so Boot ROM can copy `.text` into ITCM before jumping there. |
 | DTCM | `0x8002_0000` | 16 KiB | core-local target | Data TCM target. `m32_tcm` is implemented and used by the direct SoC local path; the AXI-backed SoC also decodes this range before the LSU AXI adapter. |
-| BRAM | `0x8004_0000` | 64 KiB simulation decode draft | AXI4-Lite wrapper available | Firmware/data memory candidate behind 3x1 interconnect; read/write paths support back-to-back accepts when response ready remains asserted; simulation pass magic moves to `0x8004_0ff0` |
+| BRAM | `0x8004_0000` | 256 KiB (decode mask `0xfffc_0000`) | AXI4-Lite | Firmware/data memory behind the partial crossbar; read/write paths support back-to-back accepts when response ready remains asserted |
 | CLINT | `0x0200_0000` | 64 KiB | AXI4-Lite | Timer/software interrupt; SiFive-style offsets implemented by `m32_clint_axi`; MSIP and MTIP are wired in `m32_soc_axi_top` |
 | PLIC | `0x0c00_0000` | 16 MiB | AXI4-Lite | RISC-V PLIC (`m32_plic_axi`), 32 sources, single M-mode context; priority/pending/enable/threshold/claim/complete; drives the core external interrupt (MEIP). UART = source 1 |
 | UART | `0x1000_0000` | 4 KiB | AXI4-Lite (`m32_uart16550`) | 16550A console, word-strided (reg-shift=2): `+0x0` THR/RBR (DLL if DLAB), `+0x4` IER (DLM if DLAB), `+0x8` IIR/FCR, `+0xC` LCR, `+0x10` MCR, `+0x14` LSR, `+0x18` MSR, `+0x1C` SCR. 16-byte RX/TX FIFOs; `irq` -> PLIC source 1 |
-| GPIO | `0x1000_1000` | 4 KiB | AXI4-Lite | Board GPIO; `+0x0` OUT, `+0x4` OE, `+0x8` synchronized IN |
+| GPIO | `0x1000_1000` | 4 KiB | AXI4-Lite | Board GPIO; `+0x0` OUT, `+0x4` OE, `+0x8` synchronized IN, `+0x10` simulation pass/fail scratch register (writing pulses `sim_pass_valid`/`sim_pass_value`) |
 | PWM0 | TBD | TBD | AXI4-Lite | PWM channel 0 |
 | PWM1 | TBD | TBD | AXI4-Lite | PWM channel 1 |
 | SPI flash controller | `0x1000_2000` | 4 KiB | AXI4-Lite | SPI NOR control/status window |
@@ -29,7 +29,7 @@ Open decisions:
 - Unmapped access response: `DECERR` (`2'b11`) in the current AXI interconnect smoke
 - AXI response policy: implemented peripherals return `OKAY`, Boot ROM writes
   return `SLVERR`, and unmapped AXI decode returns `DECERR`.
-- Target simulation pass/fail magic: firmware, core regression, compliance-style, and generated arch-test paths store `1` to `0x8004_0ff0`
+- Simulation pass/fail signalling: firmware, core regression, compliance-style, and generated arch-test paths store `1` to the GPIO scratch register at `0x1000_1010` (GPIO `+0x10`). This is a real peripheral register, not a reserved hole in RAM; the flat core testbench and the SoC both observe writes to it. `0xffff_ffff`/`-1` signals fail.
 
 SPI flash controller register offsets:
 
@@ -104,7 +104,8 @@ The CRC-32 coverage rule is the whole image from offset `0` through
 the CRC. `payload_len` must be large enough to include the header and segment
 table, must not exceed 16 MiB, and must be 4-byte aligned.
 
-The loader writes boot progress, trap state, and pass/fail markers in BRAM:
+The loader writes boot trap state and timing markers in BRAM, and the final
+pass/fail result to the GPIO scratch register:
 
 | Address | Use |
 | --- | --- |
@@ -113,7 +114,7 @@ The loader writes boot progress, trap state, and pass/fail markers in BRAM:
 | `0x8004_0fd8` | Boot trap `mtval` |
 | `0x8004_0fe0` | Dhrystone timed-region start marker |
 | `0x8004_0fe4` | Dhrystone timed-region stop marker |
-| `0x8004_0ff0` | Boot/payload pass or fail marker; `1` = payload pass, `0xdead_0001` = bad magic, `0xdead_0002` = bad version, `0xdead_0003` = bad segment count, `0xdead_0004` = CRC fail, `0xdead_0005` = bad `payload_len` |
+| `0x1000_1010` (GPIO scratch) | Boot/payload pass or fail marker; `1` = payload pass, `0xdead_0001` = bad magic, `0xdead_0002` = bad version, `0xdead_0003` = bad segment count, `0xdead_0004` = CRC fail, `0xdead_0005` = bad `payload_len` |
 
 M32 SDK + FreeRTOS:
 

@@ -1,0 +1,38 @@
+# M32 SoC bus as a partial crossbar (Phase B target topology).
+#
+# The core-cluster wrapper (core + I/D-TCM + debug module) exposes three master
+# ports; ITCM/DTCM and the DTCM<->debug-module hot path stay INSIDE the wrapper
+# and never touch this crossbar. The four slave ports are the fast memories plus
+# one aggregate 'slow' aperture that fans into the untouched low-speed peripheral
+# subtree (UART/GPIO/SPI-ctrl/CLINT/PLIC/sysctrl).
+#
+# Bases/masks mirror soc/rtl/top/m32_soc_axi_top.v. 'slow' = 0x0000_0000 /
+# 0xe000_0000 covers 0x0000_0000-0x1fff_ffff (all low-speed peripherals) and
+# excludes XIP (0x2000_0000) and ROM/BRAM (0x8000_0000).
+module: m32_axi_bus_xbar
+
+masters:
+  - name: ifetch
+    read_only: true
+  - name: data
+  - name: debug
+
+slaves:
+  - name: rom
+    base: 0x80000000
+    mask: 0xffffe000
+    read_only: true
+  - name: bram
+    base: 0x80040000
+    mask: 0xfffc0000
+  - name: xip
+    base: 0x20000000
+    mask: 0xff000000
+  - name: slow
+    base: 0x00000000
+    mask: 0xe0000000
+
+connections:
+  ifetch: [rom, bram, xip]
+  data:   [rom, bram, xip, slow]
+  debug:  [rom, bram, xip, slow]

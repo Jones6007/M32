@@ -74,47 +74,28 @@ module m32_core #(
     localparam [31:0] CAUSE_MACHINE_TIMER_INTERRUPT = 32'h8000_0007;
     localparam [31:0] CAUSE_MACHINE_EXTERNAL_INTERRUPT = 32'h8000_000b;
     localparam [31:0] MISA_RV32IM = 32'h4000_1100;
-    localparam integer BTB_ENTRIES = (1 << BTB_INDEX_BITS);
-    localparam integer BTB_TAG_BITS = 32 - BTB_INDEX_BITS - 1;
 
-    localparam [11:0] CSR_JVT = 12'h017;
-    localparam [11:0] CSR_MSTATUS = 12'h300;
+    // CSR encodings are owned by m32_csr; the core only needs the three that are
+    // read-only (writes to them are silently dropped in the decode below).
     localparam [11:0] CSR_MISA = 12'h301;
-    localparam [11:0] CSR_MIE = 12'h304;
-    localparam [11:0] CSR_MTVEC = 12'h305;
-    localparam [11:0] CSR_MSCRATCH = 12'h340;
-    localparam [11:0] CSR_MEPC = 12'h341;
-    localparam [11:0] CSR_MCAUSE = 12'h342;
-    localparam [11:0] CSR_MTVAL = 12'h343;
-    localparam [11:0] CSR_MIP = 12'h344;
     localparam [11:0] CSR_MHARTID = 12'hf14;
-    localparam [11:0] CSR_MCYCLE = 12'hb00;
-    localparam [11:0] CSR_MINSTRET = 12'hb02;
-    localparam [11:0] CSR_MCYCLEH = 12'hb80;
-    localparam [11:0] CSR_MINSTRETH = 12'hb82;
-    localparam [11:0] CSR_TSELECT = 12'h7a0;
-    localparam [11:0] CSR_TDATA1 = 12'h7a1;
-    localparam [11:0] CSR_TDATA2 = 12'h7a2;
     localparam [11:0] CSR_TINFO = 12'h7a4;
-    localparam [11:0] CSR_DCSR = 12'h7b0;
-    localparam [11:0] CSR_DPC = 12'h7b1;
-    localparam [11:0] CSR_DSCRATCH0 = 12'h7b2;
-    localparam [11:0] CSR_DSCRATCH1 = 12'h7b3;
     localparam [31:0] DEBUG_ROM_ENTRY = 32'h0000_0800;
 
-    reg [31:0] regs [0:31];
-    reg                    btb_valid   [0:BTB_ENTRIES-1];
-    reg [BTB_TAG_BITS-1:0] btb_tag     [0:BTB_ENTRIES-1];
-    reg [31:0]             btb_target  [0:BTB_ENTRIES-1];
-    reg [1:0]              btb_counter [0:BTB_ENTRIES-1];
+    // Architectural registers live in m32_regfile (u_regfile, below). These are
+    // its raw combinational read ports; the operand wires layer WB write-
+    // forwarding on top. Read addresses are driven at the instantiation.
+    wire [31:0] rd_rs1, rd_rs2, rd_crd, rd_crs2, rd_crs1p, rd_crs2p;
+    wire [31:0] rd_zr1s, rd_zr2s, rd_zpop, rd_sp, rd_a0, rd_a1;
 
-    reg [31:0] if_pc_q;
-    reg        ifetch_pending_q;
-    reg [31:0] ifetch_pending_pc_q;
-    reg        if_rvc_cross_pending_q;
-    reg [31:0] if_rvc_cross_pc_q;
-    reg [15:0] if_rvc_cross_low_half_q;
-    reg        if_rvc_cross_err_q;
+    // Branch prediction (BTB + 2-bit BHT) is handled by the m32_branch_predict
+    // submodule instantiated below.
+
+    // Instruction fetch state lives in m32_fetch (u_fetch, instantiated below);
+    // these nets re-expose the pieces the ID/dpc logic and testbench probes need.
+    wire [31:0] if_pc_q;
+    wire        ifetch_pending_q;
+    wire [31:0] ifetch_pending_pc_q;
 
     reg        idex_valid_q;
     reg [31:0] idex_pc_q;
@@ -153,19 +134,12 @@ module m32_core #(
     reg        debug_step_pending_q;
     reg        debug_step_arm_q;
 
-    /* verilator lint_off UNUSEDSIGNAL */
-    reg        div_busy_q;
-    reg        div_result_valid_q;
-    reg        div_rem_op_q;
-    reg        div_quot_neg_q;
-    reg        div_rem_neg_q;
-    reg [4:0]  div_count_q;
-    reg [31:0] div_dividend_shift_q;
-    reg [31:0] div_divisor_q;
-    reg [31:0] div_quotient_q;
-    reg [33:0] div_remainder_q;
-    reg [31:0] div_result_q;
-    /* verilator lint_on UNUSEDSIGNAL */
+    // RV32M divide/remainder is handled by the m32_divider submodule below.
+    // These nets carry its state back into the pipeline (and keep the historic
+    // div_*_q names visible to hierarchical testbench probes).
+    wire       div_busy_q;
+    wire       div_result_valid_q;
+    wire [31:0] div_result_q;
     reg        zcmp_move_busy_q;
     reg        zcmp_pushpop_busy_q;
     reg        zcmt_busy_q;
@@ -177,66 +151,106 @@ module m32_core #(
     reg [31:0] zcmp_pushpop_adj_q;
     reg [31:0] zcmp_pushpop_ra_q;
 
-    reg [31:0] csr_mstatus_q;
-    reg [31:0] csr_mie_q;
-    reg [31:0] csr_mtvec_q;
-    reg [31:0] csr_jvt_q;
-    reg [31:0] csr_mscratch_q;
-    reg [31:0] csr_mepc_q;
-    reg [31:0] csr_mcause_q;
-    reg [31:0] csr_mtval_q;
-    reg [31:0] csr_mip_q;
-    reg [63:0] csr_mcycle_q;
-    reg [63:0] csr_minstret_q;
-    reg [31:0] csr_dcsr_q;
-    reg [31:0] csr_dpc_q;
-    reg [31:0] csr_dscratch0_q;
-    reg [31:0] csr_dscratch1_q;
-    reg [31:0] csr_tselect_q;
-    reg [31:0] csr_tdata1_q;
-    reg [31:0] csr_tdata2_q;
-    reg [31:0] csr_tdata1b_q;
-    reg [31:0] csr_tdata2b_q;
+    // The CSR file lives in m32_csr (u_csr, instantiated below). These nets carry
+    // the register state and write-forwarding "views" it exports back to the
+    // pipeline. The control logic reads only selected fields of each view, and
+    // several raw *_q nets exist only so hierarchical testbench probes
+    // (dut.csr_*_q) still resolve, so the whole group waives partial/unused bits.
+    wire [31:0] csr_read_data;
+    wire        csr_read_valid;
+    /* verilator lint_off UNUSEDSIGNAL */
+    wire [31:0] csr_mstatus_view;
+    wire [31:0] csr_mie_view;
+    wire [31:0] csr_mtvec_q;     // raw mtvec, for trap_vector_target
+    wire [31:0] csr_jvt_view;
+    wire [31:0] csr_mepc_view;
+    wire [31:0] csr_dpc_view;
+    wire [31:0] csr_dcsr_view;
+    wire [31:0] csr_tdata1_q;
+    wire [31:0] csr_tdata2_q;
+    wire [31:0] csr_tdata1b_q;
+    wire [31:0] csr_tdata2b_q;
+    wire [31:0] csr_mepc_q;      // testbench probe only
+    wire [31:0] csr_mcause_q;    // testbench probe only
+    wire [31:0] csr_dpc_q;       // testbench probe only
+    wire [31:0] csr_dcsr_q;      // testbench probe only
+    /* verilator lint_on UNUSEDSIGNAL */
     reg        debug_mode_q;
 
-    wire [6:0] opcode = idex_instr_q[6:0];
-    wire [4:0] rd = idex_instr_q[11:7];
-    wire [2:0] funct3 = idex_instr_q[14:12];
-    wire [4:0] rs1 = idex_instr_q[19:15];
-    wire [4:0] rs2 = idex_instr_q[24:20];
-    wire [6:0] funct7 = idex_instr_q[31:25];
+    // Instruction field + immediate decode (m32_decoder, u_decoder). Pure
+    // combinational: register specifiers and every RV32I/C immediate format.
+    wire [6:0]  opcode;
+    wire [4:0]  rd;
+    wire [2:0]  funct3;
+    wire [4:0]  rs1;
+    wire [4:0]  rs2;
+    wire [6:0]  funct7;
+    wire [4:0]  c_rd;
+    wire [4:0]  c_rs2;
+    wire [4:0]  c_rs1p;
+    wire [4:0]  c_rs2p;
+    wire [4:0]  c_shamt;
+    wire [31:0] imm_i;
+    wire [31:0] imm_s;
+    wire [31:0] imm_b;
+    wire [31:0] imm_u;
+    wire [31:0] imm_j;
+    wire [31:0] c_imm_i;
+    wire [31:0] c_imm_lui;
+    wire [31:0] c_imm_addi4spn;
+    wire [31:0] c_imm_addi16sp;
+    wire        c_imm_ci_nonzero;
+    wire [31:0] c_imm_lwsw;
+    wire [31:0] c_imm_zcb_b;
+    wire [31:0] c_imm_zcb_h;
+    wire [31:0] c_imm_lwsp;
+    wire [31:0] c_imm_swsp;
+    wire [31:0] c_imm_j;
+    wire [31:0] c_imm_b;
+    m32_decoder u_decoder (
+        .instr            (idex_instr_q),
+        .instr_half       (idex_instr_half_q),
+        .opcode           (opcode),
+        .rd               (rd),
+        .funct3           (funct3),
+        .rs1              (rs1),
+        .rs2              (rs2),
+        .funct7           (funct7),
+        .c_rd             (c_rd),
+        .c_rs2            (c_rs2),
+        .c_rs1p           (c_rs1p),
+        .c_rs2p           (c_rs2p),
+        .c_shamt          (c_shamt),
+        .imm_i            (imm_i),
+        .imm_s            (imm_s),
+        .imm_b            (imm_b),
+        .imm_u            (imm_u),
+        .imm_j            (imm_j),
+        .c_imm_i          (c_imm_i),
+        .c_imm_lui        (c_imm_lui),
+        .c_imm_addi4spn   (c_imm_addi4spn),
+        .c_imm_addi16sp   (c_imm_addi16sp),
+        .c_imm_ci_nonzero (c_imm_ci_nonzero),
+        .c_imm_lwsw       (c_imm_lwsw),
+        .c_imm_zcb_b      (c_imm_zcb_b),
+        .c_imm_zcb_h      (c_imm_zcb_h),
+        .c_imm_lwsp       (c_imm_lwsp),
+        .c_imm_swsp       (c_imm_swsp),
+        .c_imm_j          (c_imm_j),
+        .c_imm_b          (c_imm_b)
+    );
 
-    function [31:0] load_result;
-        input [31:0] data;
-        input [1:0] lane;
-        input [2:0] load_funct3;
-        begin
-            case (load_funct3)
-                3'b000: begin
-                    case (lane)
-                        2'b00: load_result = {{24{data[7]}}, data[7:0]};
-                        2'b01: load_result = {{24{data[15]}}, data[15:8]};
-                        2'b10: load_result = {{24{data[23]}}, data[23:16]};
-                        default: load_result = {{24{data[31]}}, data[31:24]};
-                    endcase
-                end
-                3'b001: load_result = lane[1] ? {{16{data[31]}}, data[31:16]} :
-                                                {{16{data[15]}}, data[15:0]};
-                3'b100: begin
-                    case (lane)
-                        2'b00: load_result = {24'b0, data[7:0]};
-                        2'b01: load_result = {24'b0, data[15:8]};
-                        2'b10: load_result = {24'b0, data[23:16]};
-                        default: load_result = {24'b0, data[31:24]};
-                    endcase
-                end
-                3'b101: load_result = lane[1] ? {16'b0, data[31:16]} : {16'b0, data[15:0]};
-                default: load_result = data;
-            endcase
-        end
-    endfunction
-
-    wire [31:0] wb_load_result = load_result(dmem_local_rdata, wb_mem_addr_q[1:0], wb_load_funct3_q);
+    // The EX operand-forwarding + address-generation cone forms an apparent
+    // combinational loop under zero-latency test memories (request address ->
+    // response data -> operand forward -> request address). It is not a real
+    // synthesizable cycle (request operands use *_mem_data, which exclude the
+    // WB response); waive UNOPTFLAT across the whole cone through the decode
+    // always block. Pulling the ALU operands into this cone widened the SCC, so
+    // the waiver now starts at the operand-forwarding wires.
+    /* verilator lint_off UNOPTFLAT */
+    // WB-stage load extract for the overlap-forwarded local-memory load. Uses a
+    // second m32_lsu instance (u_lsu_wb below); only its load_data is consumed.
+    wire [31:0] wb_load_result;
     wire [31:0] wb_effective_data = wb_local_mem_pending_q && !wb_mem_we_q ?
                                      wb_load_result : wb_wb_data_q;
     // A WB-local load can forward the registered local-memory data bus while
@@ -246,69 +260,39 @@ module m32_core #(
     // feed back into request issue.
     wire wb_gpr_write = wb_valid_q && !wb_trap_q && wb_wb_en_q && (wb_wb_rd_q != 5'd0);
     wire [31:0] rs1_data = (rs1 == 5'd0) ? 32'b0 :
-                            ((wb_gpr_write && (wb_wb_rd_q == rs1)) ? wb_effective_data : regs[rs1]);
+                            ((wb_gpr_write && (wb_wb_rd_q == rs1)) ? wb_effective_data : rd_rs1);
     wire [31:0] rs2_data = (rs2 == 5'd0) ? 32'b0 :
-                            ((wb_gpr_write && (wb_wb_rd_q == rs2)) ? wb_effective_data : regs[rs2]);
+                            ((wb_gpr_write && (wb_wb_rd_q == rs2)) ? wb_effective_data : rd_rs2);
     wire wb_nonlocal_gpr_write = wb_gpr_write && !wb_local_mem_pending_q;
     wire [31:0] rs1_mem_data = (rs1 == 5'd0) ? 32'b0 :
                                 ((wb_nonlocal_gpr_write && (wb_wb_rd_q == rs1)) ?
-                                 wb_wb_data_q : regs[rs1]);
+                                 wb_wb_data_q : rd_rs1);
     wire [31:0] rs2_mem_data = (rs2 == 5'd0) ? 32'b0 :
                                 ((wb_nonlocal_gpr_write && (wb_wb_rd_q == rs2)) ?
-                                 wb_wb_data_q : regs[rs2]);
+                                 wb_wb_data_q : rd_rs2);
 
-    wire [31:0] imm_i = {{20{idex_instr_q[31]}}, idex_instr_q[31:20]};
-    wire [31:0] imm_s = {{20{idex_instr_q[31]}}, idex_instr_q[31:25], idex_instr_q[11:7]};
-    wire [31:0] imm_b = {{19{idex_instr_q[31]}}, idex_instr_q[31], idex_instr_q[7],
-                         idex_instr_q[30:25], idex_instr_q[11:8], 1'b0};
-    wire [31:0] imm_u = {idex_instr_q[31:12], 12'b0};
-    wire [31:0] imm_j = {{11{idex_instr_q[31]}}, idex_instr_q[31], idex_instr_q[19:12],
-                         idex_instr_q[20], idex_instr_q[30:21], 1'b0};
-    wire [4:0]  c_rd = idex_instr_half_q[11:7];
-    wire [4:0]  c_rs2 = idex_instr_half_q[6:2];
-    wire [4:0]  c_rs1p = {2'b01, idex_instr_half_q[9:7]};
-    wire [4:0]  c_rs2p = {2'b01, idex_instr_half_q[4:2]};
-    wire [31:0] c_imm_i = {{26{idex_instr_half_q[12]}}, idex_instr_half_q[12], idex_instr_half_q[6:2]};
-    wire [31:0] c_imm_lui = {{14{idex_instr_half_q[12]}}, idex_instr_half_q[12], idex_instr_half_q[6:2], 12'b0};
-    wire [31:0] c_imm_addi4spn = {22'b0, idex_instr_half_q[10:7], idex_instr_half_q[12:11],
-                                  idex_instr_half_q[5], idex_instr_half_q[6], 2'b00};
-    wire [31:0] c_imm_addi16sp = {{22{idex_instr_half_q[12]}}, idex_instr_half_q[12],
-                                  idex_instr_half_q[4:3], idex_instr_half_q[5],
-                                  idex_instr_half_q[2], idex_instr_half_q[6], 4'b0000};
-    wire        c_imm_ci_nonzero = |{idex_instr_half_q[12], idex_instr_half_q[6:2]};
-    wire [31:0] c_imm_lwsw = {25'b0, idex_instr_half_q[5], idex_instr_half_q[12:10], idex_instr_half_q[6], 2'b00};
-    wire [31:0] c_imm_zcb_b = {30'b0, idex_instr_half_q[5], idex_instr_half_q[6]};
-    wire [31:0] c_imm_zcb_h = {30'b0, idex_instr_half_q[5], 1'b0};
-    wire [31:0] c_imm_lwsp = {24'b0, idex_instr_half_q[3:2], idex_instr_half_q[12], idex_instr_half_q[6:4], 2'b00};
-    wire [31:0] c_imm_swsp = {24'b0, idex_instr_half_q[8:7], idex_instr_half_q[12:9], 2'b00};
-    wire [4:0]  c_shamt = idex_instr_half_q[6:2];
-    wire [31:0] c_imm_j = {{20{idex_instr_half_q[12]}}, idex_instr_half_q[12], idex_instr_half_q[8],
-                           idex_instr_half_q[10:9], idex_instr_half_q[6], idex_instr_half_q[7],
-                           idex_instr_half_q[2], idex_instr_half_q[11], idex_instr_half_q[5:3], 1'b0};
-    wire [31:0] c_imm_b = {{23{idex_instr_half_q[12]}}, idex_instr_half_q[12], idex_instr_half_q[6:5],
-                           idex_instr_half_q[2], idex_instr_half_q[11:10], idex_instr_half_q[4:3], 1'b0};
     wire [31:0] c_rd_data = (c_rd == 5'd0) ? 32'b0 :
-                             ((wb_gpr_write && (wb_wb_rd_q == c_rd)) ? wb_effective_data : regs[c_rd]);
+                             ((wb_gpr_write && (wb_wb_rd_q == c_rd)) ? wb_effective_data : rd_crd);
     wire [31:0] c_rs2_data = (c_rs2 == 5'd0) ? 32'b0 :
-                              ((wb_gpr_write && (wb_wb_rd_q == c_rs2)) ? wb_effective_data : regs[c_rs2]);
-    wire [31:0] c_rs1p_data = (wb_gpr_write && (wb_wb_rd_q == c_rs1p)) ? wb_effective_data : regs[c_rs1p];
-    wire [31:0] c_rs2p_data = (wb_gpr_write && (wb_wb_rd_q == c_rs2p)) ? wb_effective_data : regs[c_rs2p];
-    wire [31:0] c_sp_data = (wb_gpr_write && (wb_wb_rd_q == 5'd2)) ? wb_effective_data : regs[5'd2];
+                              ((wb_gpr_write && (wb_wb_rd_q == c_rs2)) ? wb_effective_data : rd_crs2);
+    wire [31:0] c_rs1p_data = (wb_gpr_write && (wb_wb_rd_q == c_rs1p)) ? wb_effective_data : rd_crs1p;
+    wire [31:0] c_rs2p_data = (wb_gpr_write && (wb_wb_rd_q == c_rs2p)) ? wb_effective_data : rd_crs2p;
+    wire [31:0] c_sp_data = (wb_gpr_write && (wb_wb_rd_q == 5'd2)) ? wb_effective_data : rd_sp;
     wire [31:0] c_rs2_mem_data = (c_rs2 == 5'd0) ? 32'b0 :
                                  ((wb_nonlocal_gpr_write && (wb_wb_rd_q == c_rs2)) ?
-                                  wb_wb_data_q : regs[c_rs2]);
+                                  wb_wb_data_q : rd_crs2);
     wire [31:0] c_rs1p_mem_data = (wb_nonlocal_gpr_write && (wb_wb_rd_q == c_rs1p)) ?
-                                   wb_wb_data_q : regs[c_rs1p];
+                                   wb_wb_data_q : rd_crs1p;
     wire [31:0] c_rs2p_mem_data = (wb_nonlocal_gpr_write && (wb_wb_rd_q == c_rs2p)) ?
-                                   wb_wb_data_q : regs[c_rs2p];
+                                   wb_wb_data_q : rd_crs2p;
     wire [31:0] c_sp_mem_data = (wb_nonlocal_gpr_write && (wb_wb_rd_q == 5'd2)) ?
-                                 wb_wb_data_q : regs[5'd2];
+                                 wb_wb_data_q : rd_sp;
     wire [4:0]  c_zcmp_r1s = c_sreg(idex_instr_half_q[9:7]);
     wire [4:0]  c_zcmp_r2s = c_sreg(idex_instr_half_q[4:2]);
-    wire [31:0] c_zcmp_r1s_data = (wb_gpr_write && (wb_wb_rd_q == c_zcmp_r1s)) ? wb_effective_data : regs[c_zcmp_r1s];
-    wire [31:0] c_zcmp_r2s_data = (wb_gpr_write && (wb_wb_rd_q == c_zcmp_r2s)) ? wb_effective_data : regs[c_zcmp_r2s];
-    wire [31:0] c_a0_data = (wb_gpr_write && (wb_wb_rd_q == 5'd10)) ? wb_effective_data : regs[5'd10];
-    wire [31:0] c_a1_data = (wb_gpr_write && (wb_wb_rd_q == 5'd11)) ? wb_effective_data : regs[5'd11];
+    wire [31:0] c_zcmp_r1s_data = (wb_gpr_write && (wb_wb_rd_q == c_zcmp_r1s)) ? wb_effective_data : rd_zr1s;
+    wire [31:0] c_zcmp_r2s_data = (wb_gpr_write && (wb_wb_rd_q == c_zcmp_r2s)) ? wb_effective_data : rd_zr2s;
+    wire [31:0] c_a0_data = (wb_gpr_write && (wb_wb_rd_q == 5'd10)) ? wb_effective_data : rd_a0;
+    wire [31:0] c_a1_data = (wb_gpr_write && (wb_wb_rd_q == 5'd11)) ? wb_effective_data : rd_a1;
 
     reg [31:0] commit_next_pc;
     reg        commit_wb_en;
@@ -341,10 +325,8 @@ module m32_core #(
     reg        commit_csr_valid;
     reg        branch_taken;
     reg [31:0] load_data;
-    reg [63:0] mul_uu;
     /* verilator lint_off UNUSEDSIGNAL */
-    reg signed [63:0] mul_ss;
-    reg signed [63:0] mul_su;
+    reg [63:0] mul_uu;   // compressed c.mul (only [31:0] used; OP muls use m32_alu)
     /* verilator lint_on UNUSEDSIGNAL */
     reg        commit_div_start;
     reg        commit_div_rem_op;
@@ -352,15 +334,6 @@ module m32_core #(
     reg        commit_div_rem_neg;
     reg [31:0] commit_div_lhs_abs;
     reg [31:0] commit_div_rhs_abs;
-    reg [33:0] div_step_remainder_shift;
-    reg [33:0] div_step_divisor_1x;
-    reg [33:0] div_step_divisor_2x;
-    reg [33:0] div_step_divisor_3x;
-    reg [1:0]  div_step_digit;
-    reg [33:0] div_step_remainder_next;
-    reg [31:0] div_step_quotient_next;
-    reg [31:0] div_step_raw_result;
-    reg [31:0] div_step_signed_result;
     reg        commit_zcmp_move;
     reg        commit_zcmp_first;
     reg        commit_zcmp_pushpop;
@@ -460,44 +433,13 @@ module m32_core #(
 
     wire [31:0] misa_value = MISA_RV32IM | (ENABLE_RVC ? 32'h0000_0004 : 32'b0);
     // CSR WB entries are never local-memory-pending, so their bypass does not
-    // need the memory-response-qualified wb_commit_valid term.
+    // need the memory-response-qualified wb_commit_valid term. This is both the
+    // commit qualifier and the write-forwarding qualifier handed to m32_csr.
     wire wb_csr_write = wb_valid_q && !trap && !wb_trap_q && wb_csr_write_en_q;
-    wire [31:0] csr_mstatus_view = (wb_csr_write && (wb_csr_addr_q == CSR_MSTATUS)) ? wb_csr_write_data_q : csr_mstatus_q;
-    wire [31:0] csr_mie_view = (wb_csr_write && (wb_csr_addr_q == CSR_MIE)) ? wb_csr_write_data_q : csr_mie_q;
-    wire [31:0] csr_mtvec_view = (wb_csr_write && (wb_csr_addr_q == CSR_MTVEC)) ?
-                                 {wb_csr_write_data_q[31:2], 1'b0, wb_csr_write_data_q[0]} :
-                                 csr_mtvec_q;
-    wire [31:0] csr_jvt_view = (wb_csr_write && (wb_csr_addr_q == CSR_JVT)) ? wb_csr_write_data_q : csr_jvt_q;
-    wire [31:0] csr_mscratch_view = (wb_csr_write && (wb_csr_addr_q == CSR_MSCRATCH)) ? wb_csr_write_data_q : csr_mscratch_q;
-    wire [31:0] csr_mepc_view = (wb_csr_write && (wb_csr_addr_q == CSR_MEPC)) ? {wb_csr_write_data_q[31:1], 1'b0} : csr_mepc_q;
-    wire [31:0] csr_mcause_view = (wb_csr_write && (wb_csr_addr_q == CSR_MCAUSE)) ? wb_csr_write_data_q : csr_mcause_q;
-    wire [31:0] csr_mtval_view = (wb_csr_write && (wb_csr_addr_q == CSR_MTVAL)) ? wb_csr_write_data_q : csr_mtval_q;
-    wire [31:0] csr_mip_base_view = (wb_csr_write && (wb_csr_addr_q == CSR_MIP)) ? wb_csr_write_data_q : csr_mip_q;
-    wire [31:0] csr_mip_irq_bits = {20'b0, external_irq, 3'b0, timer_irq, 3'b000, software_irq, 3'b000};
-    wire [31:0] csr_mip_view = csr_mip_base_view | csr_mip_irq_bits;
+    // Vectored trap entry offset (mtvec.mode==1) applies only to interrupts.
     wire [31:0] trap_vector_target = {csr_mtvec_q[31:2], 2'b00} +
                                      ((csr_mtvec_q[0] && wb_interrupt_q) ?
                                       {24'b0, wb_trap_cause_q[5:0], 2'b00} : 32'b0);
-    wire [63:0] csr_mcycle_view =
-        (wb_csr_write && (wb_csr_addr_q == CSR_MCYCLE)) ? {csr_mcycle_q[63:32], wb_csr_write_data_q} :
-        (wb_csr_write && (wb_csr_addr_q == CSR_MCYCLEH)) ? {wb_csr_write_data_q, csr_mcycle_q[31:0]} :
-        csr_mcycle_q;
-    wire [63:0] csr_minstret_view =
-        (wb_csr_write && (wb_csr_addr_q == CSR_MINSTRET)) ? {csr_minstret_q[63:32], wb_csr_write_data_q} :
-        (wb_csr_write && (wb_csr_addr_q == CSR_MINSTRETH)) ? {wb_csr_write_data_q, csr_minstret_q[31:0]} :
-        csr_minstret_q;
-    wire [31:0] csr_dcsr_view = (wb_csr_write && (wb_csr_addr_q == CSR_DCSR)) ?
-                                {4'd4, wb_csr_write_data_q[27:0]} : csr_dcsr_q;
-    wire [31:0] csr_dpc_view = (wb_csr_write && (wb_csr_addr_q == CSR_DPC)) ?
-                               {wb_csr_write_data_q[31:1], 1'b0} : csr_dpc_q;
-    wire [31:0] csr_dscratch0_view = (wb_csr_write && (wb_csr_addr_q == CSR_DSCRATCH0)) ?
-                                     wb_csr_write_data_q : csr_dscratch0_q;
-    wire [31:0] csr_dscratch1_view = (wb_csr_write && (wb_csr_addr_q == CSR_DSCRATCH1)) ?
-                                     wb_csr_write_data_q : csr_dscratch1_q;
-    wire [31:0] csr_tselect_view = (wb_csr_write && (wb_csr_addr_q == CSR_TSELECT)) ?
-                                   {31'b0, wb_csr_write_data_q[0]} : csr_tselect_q;
-    wire [31:0] csr_tdata1_selected_view = csr_tselect_view[0] ? csr_tdata1b_q : csr_tdata1_q;
-    wire [31:0] csr_tdata2_selected_view = csr_tselect_view[0] ? csr_tdata2b_q : csr_tdata2_q;
     wire debug_trigger_execute = (csr_tdata1_q[31:28] == 4'd2) && csr_tdata1_q[6] &&
                                  (csr_tdata1_q[15:12] == 4'd1) && csr_tdata1_q[2] &&
                                  !csr_tdata1_q[1] && !csr_tdata1_q[0] && !debug_mode_q;
@@ -545,16 +487,9 @@ module m32_core #(
         csr_dcsr_view[15] && !debug_mode_q && idex_valid_q &&
         ((ENABLE_RVC && idex_compressed_q && (idex_instr_half_q == 16'h9002)) ||
          (!idex_compressed_q && (idex_instr_q == 32'h0010_0073)));
-    // The lint model flattens zero-latency test memories into an apparent
-    // dmem_valid/address -> response -> unified decode -> dmem_valid/address
-    // cycle. Every request operand in the decode uses *_mem_data, which
-    // excludes the WB response, so no synthesizable response-to-request cycle
-    // exists. Scope the unavoidable waiver from the fire alias through its
-    // single combinational decode consumer.
-    /* verilator lint_off UNOPTFLAT */
+    // (UNOPTFLAT already waived from the operand-forwarding wires above through
+    // the decode always block; this request-fire alias is inside that cone.)
     wire dmem_request_fire = dmem_valid && dmem_ready;
-    wire imem_request_fire = imem_valid && imem_ready;
-    wire imem_response_fire = imem_resp_valid && imem_resp_ready;
     wire ex_zcmp_first = idex_valid_q && commit_zcmp_move && commit_zcmp_first &&
                          !debug_execute_trigger_match && !debug_ebreak_match;
     wire ex_zcmp_pushpop_capture =
@@ -593,59 +528,334 @@ module m32_core #(
     wire debug_halt_idle = !dmem_pending_q && !(wb_valid_q && wb_local_mem_pending_q) &&
                             !div_busy_q && !zcmp_move_busy_q &&
                             !zcmp_pushpop_busy_q && !zcmt_busy_q && !wb_valid_q;
+
+    // Pipeline-flush triggers: the six mutually-exclusive events that abandon the
+    // current pipeline contents and redirect the fetch PC (debug entry via
+    // single-step, ebreak, execute trigger, or halt request; a breakpoint taken
+    // while already in debug mode; and an ordinary exception/interrupt trap).
+    // Defined once here so the sequential state machine and the multi-cycle
+    // functional units (e.g. m32_divider) share a single source of truth.
+    wire dbg_wb_local_stall = wb_valid_q && wb_local_mem_pending_q && !dmem_resp_valid;
+    wire dbg_enter_step = !debug_mode_q && debug_step_pending_q && wb_commit_valid &&
+                          !wb_interrupt_q && !dmem_pending_q && !wb_local_mem_pending_q &&
+                          !div_busy_q && !zcmp_move_busy_q && !zcmp_pushpop_busy_q &&
+                          !zcmt_busy_q;
+    wire dbg_enter_ebreak = !debug_mode_q && debug_ebreak_match && !dmem_pending_q &&
+                            !dbg_wb_local_stall && !div_busy_q && !zcmp_move_busy_q &&
+                            !zcmp_pushpop_busy_q && !zcmt_busy_q;
+    wire dbg_enter_trigger = !debug_mode_q && debug_execute_trigger_match && !dmem_pending_q &&
+                             !dbg_wb_local_stall && !div_busy_q && !zcmp_move_busy_q &&
+                             !zcmp_pushpop_busy_q && !zcmt_busy_q;
+    wire dbg_enter_haltreq = !debug_mode_q && debug_req && debug_halt_idle;
+    wire dbg_bp_in_debug = wb_commit_valid && wb_trap_q && debug_mode_q &&
+                           (wb_trap_cause_q == CAUSE_BREAKPOINT);
+    wire trap_enter = wb_commit_valid && wb_trap_q;
+    wire pipeline_flush = dbg_enter_step || dbg_enter_ebreak || dbg_enter_trigger ||
+                          dbg_enter_haltreq || dbg_bp_in_debug || trap_enter;
+
+    // CSR-file event signals (consumed by m32_csr / u_csr). retire counter,
+    // mret, and the debug-entry dpc/dcsr write are all events the CSR file
+    // applies with the same priority the pipeline uses for its flush.
+    wire csr_minstret_en = wb_commit_valid && !wb_trap_q &&
+                           !wb_zcmp_first_q && !wb_minstret_skip_q;
+    wire csr_mret_en = ex_complete && commit_mret;
+    wire csr_dbg_entry_en = dbg_enter_step || dbg_enter_ebreak ||
+                            dbg_enter_trigger || dbg_enter_haltreq;
+    wire [2:0] csr_dbg_entry_cause = dbg_enter_step    ? 3'd4 :
+                                     dbg_enter_ebreak  ? 3'd3 :
+                                     dbg_enter_trigger ? 3'd2 : 3'd1;
+    wire [31:0] csr_dbg_entry_dpc =
+        dbg_enter_step ? (wb_trap_q ? (TRAP_TO_HANDLER ? trap_vector_target : wb_pc_q) : if_pc_q) :
+        (dbg_enter_ebreak || dbg_enter_trigger) ? idex_pc_q :
+        (idex_valid_q ? idex_pc_q : (ifetch_pending_q ? ifetch_pending_pc_q : if_pc_q));
+
     wire idex_can_accept = !debug_halt_drain && !wb_redirect_or_trap &&
                             !zcmp_pushpop_busy_q && !zcmt_busy_q &&
                             (!idex_valid_q || ex_complete);
-    wire fetch_can_accept = rst_n && !trap && idex_can_accept && !ex_redirect_or_trap;
-    wire [31:0] fetch_resp_pc = ifetch_pending_q ? ifetch_pending_pc_q : if_pc_q;
-    wire [15:0] fetch_first_half = fetch_resp_pc[1] ? imem_rdata[31:16] : imem_rdata[15:0];
-    wire fetch_rvc_cross_start = ENABLE_RVC && imem_response_fire && !imem_resp_err &&
-                                 !if_rvc_cross_pending_q && fetch_resp_pc[1] &&
-                                 (fetch_first_half[1:0] == 2'b11);
-    wire fetch_instr_compressed = ENABLE_RVC && !if_rvc_cross_pending_q &&
-                                  (fetch_first_half[1:0] != 2'b11);
-    wire [31:0] fetch_instr_word = if_rvc_cross_pending_q ?
-                                   {imem_rdata[15:0], if_rvc_cross_low_half_q} :
-                                   (fetch_instr_compressed ? {16'b0, fetch_first_half} : imem_rdata);
-    wire [15:0] fetch_instr_half = if_rvc_cross_pending_q ? if_rvc_cross_low_half_q : fetch_first_half;
-    wire fetch_instr_err = if_rvc_cross_pending_q ? (if_rvc_cross_err_q || imem_resp_err) : imem_resp_err;
-    wire [31:0] fetch_pc_step = fetch_instr_compressed ? 32'd2 : 32'd4;
-    // Index the predictor by the instruction's own PC. For a 32-bit instruction
-    // that crosses a word boundary the real PC is if_rvc_cross_pc_q (the low half),
-    // not fetch_resp_pc (which points at the high-half word on the completion cycle).
-    wire [31:0] fetch_instr_pc = if_rvc_cross_pending_q ? if_rvc_cross_pc_q : fetch_resp_pc;
+    // Instruction fetch (PC, request/response, RVC realignment) lives in
+    // m32_fetch (u_fetch, instantiated below). It presents a fetch packet that
+    // the ID stage latches into ID/EX. Redirect targets:
+    //   - flush: debug entry -> debug ROM; exception/interrupt -> trap target.
+    //   - EX redirect/trap: the mispredicted / trapping instruction's target.
+    wire [31:0] fetch_flush_pc = (csr_dbg_entry_en || dbg_bp_in_debug) ? DEBUG_ROM_ENTRY :
+                                 (TRAP_TO_HANDLER ? trap_vector_target : wb_pc_q);
+    wire [31:0] fetch_ex_target = ex_trap ? idex_pc_q : commit_next_pc;
+
+    wire        fetch_response_fire;
+    wire        fetch_instr_valid;
+    wire        fetch_rvc_cross_start;
+    wire [31:0] fetch_instr_pc;
+    wire [31:0] fetch_instr_word;
+    wire [15:0] fetch_instr_half;
+    wire        fetch_instr_compressed;
+    wire        fetch_instr_err;
+    wire [31:0] fetch_instr_step;
+
+    // Speculative branch prediction (see m32_branch_predict, u_bpred below). The
+    // predictor is looked up combinationally with fetch_instr_pc and updated when
+    // a branch/jump resolves in EX. Predict on any COMPLETE instruction: the low
+    // half of a boundary-crossing 32-bit instruction (rvc_cross_start) is not yet
+    // complete, so prediction is suppressed there and a cross-word branch is
+    // predicted when its high half lands, like any other.
+    wire        bpred_lookup_taken;
+    wire [31:0] fetch_pred_target;
     /* verilator lint_off UNUSEDSIGNAL */
-    wire unused_fetch_instr_pc_lsb = fetch_instr_pc[0];
+    wire        bpred_lookup_hit;   // exposed for observability; taken subsumes it
     /* verilator lint_on UNUSEDSIGNAL */
-    wire [BTB_INDEX_BITS-1:0] fetch_btb_index = fetch_instr_pc[BTB_INDEX_BITS:1];
-    wire [BTB_TAG_BITS-1:0]   fetch_btb_tag = fetch_instr_pc[31:BTB_INDEX_BITS+1];
-    wire fetch_btb_hit = btb_valid[fetch_btb_index] &&
-                         (btb_tag[fetch_btb_index] == fetch_btb_tag);
-    // Predict on any COMPLETE instruction being consumed. fetch_rvc_cross_start is
-    // the low half of a cross instruction (not yet complete) and requires
-    // !if_rvc_cross_pending_q, so it is false on the cross-completion cycle -> a
-    // cross-word branch is predicted when its high half lands, like any other.
-    wire fetch_pred_taken = fetch_btb_hit && btb_counter[fetch_btb_index][1] &&
-                            !fetch_rvc_cross_start;
-    wire [31:0] fetch_pred_target = btb_target[fetch_btb_index];
+    wire fetch_pred_taken = bpred_lookup_taken && !fetch_rvc_cross_start;
+    // Update the BTB/BHT when a branch/jump retires from EX (never during a
+    // pipeline flush, which mirrors the original "normal path only" gating).
+    wire bpred_update_en = ex_complete && commit_bp_valid && !pipeline_flush;
 
-    wire [BTB_INDEX_BITS-1:0] upd_index = idex_pc_q[BTB_INDEX_BITS:1];
-    wire [BTB_TAG_BITS-1:0]   upd_tag = idex_pc_q[31:BTB_INDEX_BITS+1];
-    wire upd_hit = btb_valid[upd_index] && (btb_tag[upd_index] == upd_tag);
-    wire [1:0] upd_ctr = btb_counter[upd_index];
+    m32_fetch #(
+        .RESET_VECTOR (RESET_VECTOR),
+        .ENABLE_RVC   (ENABLE_RVC)
+    ) u_fetch (
+        .clk                 (clk),
+        .rst_n               (rst_n),
+        .trap                (trap),
+        .imem_addr           (imem_addr),
+        .imem_valid          (imem_valid),
+        .imem_ready          (imem_ready),
+        .imem_rdata          (imem_rdata),
+        .imem_resp_valid     (imem_resp_valid),
+        .imem_resp_ready     (imem_resp_ready),
+        .imem_resp_err       (imem_resp_err),
+        .imem_redirect_valid (imem_redirect_valid),
+        .imem_redirect_addr  (imem_redirect_addr),
+        .can_accept          (idex_can_accept),
+        .ex_redirect_or_trap (ex_redirect_or_trap),
+        .ex_target           (fetch_ex_target),
+        .flush_valid         (pipeline_flush),
+        .flush_pc            (fetch_flush_pc),
+        .pred_taken          (fetch_pred_taken),
+        .pred_target         (fetch_pred_target),
+        .response_fire       (fetch_response_fire),
+        .instr_valid         (fetch_instr_valid),
+        .rvc_cross_start     (fetch_rvc_cross_start),
+        .instr_pc            (fetch_instr_pc),
+        .instr_word          (fetch_instr_word),
+        .instr_half          (fetch_instr_half),
+        .instr_compressed    (fetch_instr_compressed),
+        .instr_err           (fetch_instr_err),
+        .instr_step          (fetch_instr_step),
+        .if_pc_o             (if_pc_q),
+        .ifetch_pending_o    (ifetch_pending_q),
+        .ifetch_pending_pc_o (ifetch_pending_pc_q)
+    );
 
-    assign imem_addr = if_pc_q;
+    // ---- Architectural register file ----------------------------------------
+    // Writeback commits a GPR result only on the normal (non-flush) retire path;
+    // m32_regfile enforces x0 == 0. The Zcmp push/pop register is read via a
+    // continuous address (not the decode always-block reg) so the combinational
+    // read port is stable within a decode evaluation.
+    wire regfile_we = !pipeline_flush && wb_commit_valid && !wb_trap_q && wb_wb_en_q;
+    wire [4:0] zpop_rd_addr =
+        zcmp_pushpop_reg(zcmp_pushpop_busy_q ? zcmp_pushpop_index_q : 4'd0);
+    m32_regfile u_regfile (
+        .clk      (clk),
+        .rst_n    (rst_n),
+        .we       (regfile_we),
+        .waddr    (wb_wb_rd_q),
+        .wdata    (wb_effective_data),
+        .ra_rs1   (rs1),
+        .ra_rs2   (rs2),
+        .ra_crd   (c_rd),
+        .ra_crs2  (c_rs2),
+        .ra_crs1p (c_rs1p),
+        .ra_crs2p (c_rs2p),
+        .ra_zr1s  (c_zcmp_r1s),
+        .ra_zr2s  (c_zcmp_r2s),
+        .ra_zpop  (zpop_rd_addr),
+        .rd_rs1   (rd_rs1),
+        .rd_rs2   (rd_rs2),
+        .rd_crd   (rd_crd),
+        .rd_crs2  (rd_crs2),
+        .rd_crs1p (rd_crs1p),
+        .rd_crs2p (rd_crs2p),
+        .rd_zr1s  (rd_zr1s),
+        .rd_zr2s  (rd_zr2s),
+        .rd_zpop  (rd_zpop),
+        .rd_sp    (rd_sp),
+        .rd_a0    (rd_a0),
+        .rd_a1    (rd_a1)
+    );
+
     assign debug_mode = debug_mode_q;
-    assign imem_valid = rst_n && !trap && !ifetch_pending_q &&
-                        idex_can_accept && !ex_redirect_or_trap;
-    assign imem_resp_ready = fetch_can_accept;
-    assign imem_redirect_valid = imem_response_fire && fetch_pred_taken;
-    assign imem_redirect_addr = fetch_pred_target;
     // The core permits only one outstanding D-side operation and always has
     // storage for its response (EX for non-local, WB for overlapped local).
     // Never feed pending-state retirement back into response ready: doing so
     // can strand an AXI response when pending clears on the acceptance edge.
     assign dmem_resp_ready = 1'b1;
+
+    // ---- RV32M sequential divide / remainder unit ---------------------------
+    // The EX decode computes the operand magnitudes and sign bookkeeping into the
+    // commit_div_* signals; this unit runs the multi-cycle long division and
+    // reports busy/result back to the stall logic.
+    m32_divider u_divider (
+        .clk          (clk),
+        .rst_n        (rst_n),
+        .trap         (trap),
+        .flush        (pipeline_flush),
+        .consume      (ex_complete),
+        .start        (commit_div_start),
+        .rem_op       (commit_div_rem_op),
+        .quot_neg     (commit_div_quot_neg),
+        .rem_neg      (commit_div_rem_neg),
+        .lhs_abs      (commit_div_lhs_abs),
+        .rhs_abs      (commit_div_rhs_abs),
+        .busy         (div_busy_q),
+        .result_valid (div_result_valid_q),
+        .result       (div_result_q)
+    );
+
+    // ---- Branch predictor (BTB + 2-bit BHT) ---------------------------------
+    m32_branch_predict #(
+        .INDEX_BITS (BTB_INDEX_BITS)
+    ) u_bpred (
+        .clk           (clk),
+        .rst_n         (rst_n),
+        .lookup_pc     (fetch_instr_pc),
+        .lookup_hit    (bpred_lookup_hit),
+        .lookup_taken  (bpred_lookup_taken),
+        .lookup_target (fetch_pred_target),
+        .update_en     (bpred_update_en),
+        .update_pc     (idex_pc_q),
+        .update_cond   (commit_bp_cond),
+        .update_taken  (commit_bp_taken),
+        .update_target (commit_next_pc)
+    );
+
+    // ---- Control and Status Register file -----------------------------------
+    m32_csr #(
+        .RESET_VECTOR (RESET_VECTOR)
+    ) u_csr (
+        .clk               (clk),
+        .rst_n             (rst_n),
+        .trap              (trap),
+        .debug_mode        (debug_mode_q),
+        .timer_irq         (timer_irq),
+        .software_irq      (software_irq),
+        .external_irq      (external_irq),
+        .misa_value        (misa_value),
+        // Read address is the instruction's CSR field directly (identical to
+        // commit_csr_addr) so the read port does not appear to depend on the
+        // decode always-block's own outputs -> no false combinational loop.
+        .read_addr         (idex_instr_q[31:20]),
+        .read_data         (csr_read_data),
+        .read_valid        (csr_read_valid),
+        .mstatus_view      (csr_mstatus_view),
+        .mie_view          (csr_mie_view),
+        .mtvec_q_o         (csr_mtvec_q),
+        .jvt_view          (csr_jvt_view),
+        .mepc_view         (csr_mepc_view),
+        .mepc_q_o          (csr_mepc_q),
+        .mcause_q_o        (csr_mcause_q),
+        .dpc_view          (csr_dpc_view),
+        .dpc_q_o           (csr_dpc_q),
+        .dcsr_view         (csr_dcsr_view),
+        .dcsr_q_o          (csr_dcsr_q),
+        .tdata1_q_o        (csr_tdata1_q),
+        .tdata2_q_o        (csr_tdata2_q),
+        .tdata1b_q_o       (csr_tdata1b_q),
+        .tdata2b_q_o       (csr_tdata2b_q),
+        .wb_csr_write      (wb_csr_write),
+        .wb_csr_addr       (wb_csr_addr_q),
+        .wb_csr_write_data (wb_csr_write_data_q),
+        .minstret_en       (csr_minstret_en),
+        .dbg_entry_en      (csr_dbg_entry_en),
+        .dbg_entry_dpc     (csr_dbg_entry_dpc),
+        .dbg_entry_cause   (csr_dbg_entry_cause),
+        .dbg_bp_in_debug   (dbg_bp_in_debug),
+        .trap_enter        (trap_enter),
+        .trap_epc          (wb_pc_q),
+        .trap_cause        (wb_trap_cause_q),
+        .trap_value        (wb_trap_value_q),
+        .mret_en           (csr_mret_en)
+    );
+
+    // ---- Integer ALU (arith/logic/shift + multiply) -------------------------
+    // Operand and op selection are pure functions of the instruction fields, so
+    // the ALU never depends on the decode block's own outputs.
+    localparam [3:0] ALU_ADD=4'd0, ALU_SUB=4'd1, ALU_SLL=4'd2, ALU_SLT=4'd3,
+                     ALU_SLTU=4'd4, ALU_XOR=4'd5, ALU_SRL=4'd6, ALU_SRA=4'd7,
+                     ALU_OR=4'd8, ALU_AND=4'd9, ALU_MUL=4'd10, ALU_MULH=4'd11,
+                     ALU_MULHSU=4'd12, ALU_MULHU=4'd13;
+    function [3:0] alu_op_decode;
+        input        is_reg;   // 1 = OP (R-type), 0 = OP-IMM
+        input [2:0]  f3;
+        input [6:0]  f7;
+        begin
+            if (is_reg && (f7 == 7'b0000001)) begin
+                case (f3)
+                    3'b000:  alu_op_decode = ALU_MUL;
+                    3'b001:  alu_op_decode = ALU_MULH;
+                    3'b010:  alu_op_decode = ALU_MULHSU;
+                    default: alu_op_decode = ALU_MULHU;   // 011 (1xx = div/rem)
+                endcase
+            end else begin
+                case (f3)
+                    3'b000:  alu_op_decode = (is_reg && f7[5]) ? ALU_SUB : ALU_ADD;
+                    3'b001:  alu_op_decode = ALU_SLL;
+                    3'b010:  alu_op_decode = ALU_SLT;
+                    3'b011:  alu_op_decode = ALU_SLTU;
+                    3'b100:  alu_op_decode = ALU_XOR;
+                    3'b101:  alu_op_decode = f7[5] ? ALU_SRA : ALU_SRL;
+                    3'b110:  alu_op_decode = ALU_OR;
+                    default: alu_op_decode = ALU_AND;      // 111
+                endcase
+            end
+        end
+    endfunction
+    wire        alu_src_reg = (opcode == 7'b0110011);          // OP vs OP-IMM
+    wire [3:0]  alu_op_sel = alu_op_decode(alu_src_reg, funct3, funct7);
+    wire [31:0] alu_operand_a = rs1_data;
+    wire [31:0] alu_operand_b = alu_src_reg ? rs2_data : imm_i;
+    wire [31:0] alu_y;
+    m32_alu u_alu (
+        .op (alu_op_sel),
+        .a  (alu_operand_a),
+        .b  (alu_operand_b),
+        .y  (alu_y)
+    );
+
+    // ---- Load/Store datapath (byte-lane steering + alignment) ---------------
+    // EX access for the base RV32 load/store path (compressed and Zc memory ops
+    // still format inline pending the decoder rewrite). Address is base + the
+    // right immediate; operands are continuous so the unit adds no real loop.
+    wire        lsu_is_store = (opcode == 7'b0100011);
+    wire [31:0] lsu_addr = rs1_mem_data + (lsu_is_store ? imm_s : imm_i);
+    wire [31:0] lsu_load_data;
+    wire [31:0] lsu_store_wdata;
+    wire [3:0]  lsu_store_wstrb;
+    wire        lsu_misaligned;
+    m32_lsu u_lsu (
+        .funct3      (funct3),
+        .addr        (lsu_addr),
+        .store_src   (rs2_mem_data),
+        .mem_rdata   (dmem_rdata),
+        .load_data   (lsu_load_data),
+        .store_wdata (lsu_store_wdata),
+        .store_wstrb (lsu_store_wstrb),
+        .misaligned  (lsu_misaligned)
+    );
+
+    // WB-stage load extract for the overlap-forwarded local-memory load.
+    /* verilator lint_off UNUSEDSIGNAL */
+    wire [31:0] lsu_wb_store_wdata;
+    wire [3:0]  lsu_wb_store_wstrb;
+    wire        lsu_wb_misaligned;
+    /* verilator lint_on UNUSEDSIGNAL */
+    m32_lsu u_lsu_wb (
+        .funct3      (wb_load_funct3_q),
+        .addr        (wb_mem_addr_q),
+        .store_src   (32'b0),
+        .mem_rdata   (dmem_local_rdata),
+        .load_data   (wb_load_result),
+        .store_wdata (lsu_wb_store_wdata),
+        .store_wstrb (lsu_wb_store_wstrb),
+        .misaligned  (lsu_wb_misaligned)
+    );
 
     function trigger_addr_match;
         input [3:0]  match;
@@ -676,16 +886,6 @@ module m32_core #(
             end
         end
     endfunction
-
-    function [31:0] trigger_mcontrol_warl;
-        input [31:0] value;
-        begin
-            trigger_mcontrol_warl = (value & 32'h0ff7_fffc) | 32'h2000_0000;
-        end
-    endfunction
-
-    integer i;
-    integer bi;
 
     always @* begin
         commit_next_pc = idex_pc_q + idex_pc_step_q;
@@ -720,8 +920,6 @@ module m32_core #(
         branch_taken = 1'b0;
         load_data = 32'b0;
         mul_uu = 64'b0;
-        mul_ss = 64'sb0;
-        mul_su = 64'sb0;
         commit_div_start = 1'b0;
         commit_div_rem_op = 1'b0;
         commit_div_quot_neg = 1'b0;
@@ -748,31 +946,8 @@ module m32_core #(
         zcmp_pushpop_addr = 32'b0;
         zcmp_pushpop_rd = zcmp_pushpop_reg(zcmp_pushpop_index);
         zcmp_pushpop_rdata = ((wb_nonlocal_gpr_write && (wb_wb_rd_q == zcmp_pushpop_rd)) ?
-                              wb_wb_data_q : regs[zcmp_pushpop_rd]);
+                              wb_wb_data_q : rd_zpop);
         zcmp_pushpop_last_mem = (zcmp_pushpop_index == (zcmp_pushpop_num - 4'd1));
-        div_step_remainder_shift = {div_remainder_q[31:0], div_dividend_shift_q[31:30]};
-        div_step_divisor_1x = {2'b00, div_divisor_q};
-        div_step_divisor_2x = {1'b0, div_divisor_q, 1'b0};
-        div_step_divisor_3x = {2'b00, div_divisor_q} + {1'b0, div_divisor_q, 1'b0};
-        div_step_digit = 2'b00;
-        div_step_remainder_next = div_step_remainder_shift;
-        if (div_step_remainder_shift >= div_step_divisor_3x) begin
-            div_step_digit = 2'd3;
-            div_step_remainder_next = div_step_remainder_shift - div_step_divisor_3x;
-        end else if (div_step_remainder_shift >= div_step_divisor_2x) begin
-            div_step_digit = 2'd2;
-            div_step_remainder_next = div_step_remainder_shift - div_step_divisor_2x;
-        end else if (div_step_remainder_shift >= div_step_divisor_1x) begin
-            div_step_digit = 2'd1;
-            div_step_remainder_next = div_step_remainder_shift - div_step_divisor_1x;
-        end
-        div_step_quotient_next = {div_quotient_q[29:0], div_step_digit};
-        div_step_raw_result = div_rem_op_q ? div_step_remainder_next[31:0] : div_step_quotient_next;
-        if (div_rem_op_q) begin
-            div_step_signed_result = div_rem_neg_q ? (~div_step_raw_result + 32'd1) : div_step_raw_result;
-        end else begin
-            div_step_signed_result = div_quot_neg_q ? (~div_step_raw_result + 32'd1) : div_step_raw_result;
-        end
 
         dmem_valid = 1'b0;
         dmem_we = 1'b0;
@@ -1463,71 +1638,26 @@ module m32_core #(
                     end
 
                     7'b0000011: begin
+                        // LOAD: address gen + m32_lsu (u_lsu) do the byte-lane
+                        // extract; this block sequences the access and traps.
                         commit_mem_is_load = 1'b1;
-                        commit_mem_addr = rs1_mem_data + imm_i;
+                        commit_mem_addr = lsu_addr;
                         dmem_valid = !dmem_pending_q;
                         dmem_addr = commit_mem_addr;
                         commit_mem_done = (dmem_pending_q || (dmem_request_fire && dmem_is_local)) && dmem_resp_valid;
 
-                        case (funct3)
-                            3'b000: begin
-                                case (commit_mem_addr[1:0])
-                                    2'b00: load_data = {{24{dmem_rdata[7]}}, dmem_rdata[7:0]};
-                                    2'b01: load_data = {{24{dmem_rdata[15]}}, dmem_rdata[15:8]};
-                                    2'b10: load_data = {{24{dmem_rdata[23]}}, dmem_rdata[23:16]};
-                                    default: load_data = {{24{dmem_rdata[31]}}, dmem_rdata[31:24]};
-                                endcase
-                            end
-                            3'b001: begin
-                                if (commit_mem_addr[0]) begin
-                                    commit_illegal = 1'b1;
-                                    commit_trap_cause = CAUSE_LOAD_ADDR_MISALIGNED;
-                                    commit_trap_value = commit_mem_addr;
-                                    dmem_valid = 1'b0;
-                                end else begin
-                                    load_data = commit_mem_addr[1] ? {{16{dmem_rdata[31]}}, dmem_rdata[31:16]}
-                                                                  : {{16{dmem_rdata[15]}}, dmem_rdata[15:0]};
-                                end
-                            end
-                            3'b010: begin
-                                if (commit_mem_addr[1:0] != 2'b00) begin
-                                    commit_illegal = 1'b1;
-                                    commit_trap_cause = CAUSE_LOAD_ADDR_MISALIGNED;
-                                    commit_trap_value = commit_mem_addr;
-                                    dmem_valid = 1'b0;
-                                end else begin
-                                    load_data = dmem_rdata;
-                                end
-                            end
-                            3'b100: begin
-                                case (commit_mem_addr[1:0])
-                                    2'b00: load_data = {24'b0, dmem_rdata[7:0]};
-                                    2'b01: load_data = {24'b0, dmem_rdata[15:8]};
-                                    2'b10: load_data = {24'b0, dmem_rdata[23:16]};
-                                    default: load_data = {24'b0, dmem_rdata[31:24]};
-                                endcase
-                            end
-                            3'b101: begin
-                                if (commit_mem_addr[0]) begin
-                                    commit_illegal = 1'b1;
-                                    commit_trap_cause = CAUSE_LOAD_ADDR_MISALIGNED;
-                                    commit_trap_value = commit_mem_addr;
-                                    dmem_valid = 1'b0;
-                                end else begin
-                                    load_data = commit_mem_addr[1] ? {16'b0, dmem_rdata[31:16]}
-                                                                  : {16'b0, dmem_rdata[15:0]};
-                                end
-                            end
-                            default: begin
-                                commit_illegal = 1'b1;
-                                dmem_valid = 1'b0;
-                            end
-                        endcase
-
-                        if (!commit_illegal) begin
+                        if ((funct3 == 3'b011) || (funct3 == 3'b110) || (funct3 == 3'b111)) begin
+                            commit_illegal = 1'b1;   // reserved load width
+                            dmem_valid = 1'b0;
+                        end else if (lsu_misaligned) begin
+                            commit_illegal = 1'b1;
+                            commit_trap_cause = CAUSE_LOAD_ADDR_MISALIGNED;
+                            commit_trap_value = commit_mem_addr;
+                            dmem_valid = 1'b0;
+                        end else begin
                             commit_stall = !commit_mem_done;
                             commit_wb_en = commit_mem_done && !dmem_resp_err;
-                            commit_wb_data = load_data;
+                            commit_wb_data = lsu_load_data;
                             if (commit_mem_done && dmem_resp_err) begin
                                 commit_illegal = 1'b1;
                                 commit_stall = 1'b0;
@@ -1538,52 +1668,30 @@ module m32_core #(
                     end
 
                     7'b0100011: begin
+                        // STORE: address gen + m32_lsu (u_lsu) build the write
+                        // data + strobe; this block sequences the access and traps.
                         commit_mem_is_store = 1'b1;
-                        commit_mem_addr = rs1_mem_data + imm_s;
+                        commit_mem_addr = lsu_addr;
                         dmem_valid = !dmem_pending_q;
                         dmem_we = 1'b1;
                         dmem_addr = commit_mem_addr;
                         commit_mem_done = (dmem_pending_q || (dmem_request_fire && dmem_is_local)) && dmem_resp_valid;
 
-                        case (funct3)
-                            3'b000: begin
-                                commit_mem_wdata = {4{rs2_mem_data[7:0]}};
-                                commit_mem_wstrb = 4'b0001 << commit_mem_addr[1:0];
-                            end
-                            3'b001: begin
-                                if (commit_mem_addr[0]) begin
-                                    commit_illegal = 1'b1;
-                                    commit_trap_cause = CAUSE_STORE_ADDR_MISALIGNED;
-                                    commit_trap_value = commit_mem_addr;
-                                    dmem_valid = 1'b0;
-                                    dmem_we = 1'b0;
-                                end else begin
-                                    commit_mem_wdata = {2{rs2_mem_data[15:0]}};
-                                    commit_mem_wstrb = commit_mem_addr[1] ? 4'b1100 : 4'b0011;
-                                end
-                            end
-                            3'b010: begin
-                                if (commit_mem_addr[1:0] != 2'b00) begin
-                                    commit_illegal = 1'b1;
-                                    commit_trap_cause = CAUSE_STORE_ADDR_MISALIGNED;
-                                    commit_trap_value = commit_mem_addr;
-                                    dmem_valid = 1'b0;
-                                    dmem_we = 1'b0;
-                                end else begin
-                                    commit_mem_wdata = rs2_mem_data;
-                                    commit_mem_wstrb = 4'b1111;
-                                end
-                            end
-                            default: begin
-                                commit_illegal = 1'b1;
-                                dmem_valid = 1'b0;
-                                dmem_we = 1'b0;
-                            end
-                        endcase
-
-                        dmem_wdata = commit_mem_wdata;
-                        dmem_wstrb = commit_mem_wstrb;
-                        if (!commit_illegal) begin
+                        if (funct3[2] || (funct3 == 3'b011)) begin
+                            commit_illegal = 1'b1;   // reserved store width
+                            dmem_valid = 1'b0;
+                            dmem_we = 1'b0;
+                        end else if (lsu_misaligned) begin
+                            commit_illegal = 1'b1;
+                            commit_trap_cause = CAUSE_STORE_ADDR_MISALIGNED;
+                            commit_trap_value = commit_mem_addr;
+                            dmem_valid = 1'b0;
+                            dmem_we = 1'b0;
+                        end else begin
+                            commit_mem_wdata = lsu_store_wdata;
+                            commit_mem_wstrb = lsu_store_wstrb;
+                            dmem_wdata = commit_mem_wdata;
+                            dmem_wstrb = commit_mem_wstrb;
                             commit_stall = !commit_mem_done;
                             if (commit_mem_done && dmem_resp_err) begin
                                 commit_illegal = 1'b1;
@@ -1627,44 +1735,10 @@ module m32_core #(
                         end else begin
                             commit_csr_en = 1'b1;
                             commit_wb_en = 1'b1;
-                            case (commit_csr_addr)
-                                CSR_MSTATUS: commit_csr_read_data = csr_mstatus_view;
-                                CSR_MISA: commit_csr_read_data = misa_value;
-                                CSR_MIE: commit_csr_read_data = csr_mie_view;
-                                CSR_MTVEC: commit_csr_read_data = csr_mtvec_view;
-                                CSR_JVT: commit_csr_read_data = csr_jvt_view;
-                                CSR_MSCRATCH: commit_csr_read_data = csr_mscratch_view;
-                                CSR_MEPC: commit_csr_read_data = csr_mepc_view;
-                                CSR_MCAUSE: commit_csr_read_data = csr_mcause_view;
-                                CSR_MTVAL: commit_csr_read_data = csr_mtval_view;
-                                CSR_MIP: commit_csr_read_data = csr_mip_view;
-                                CSR_MHARTID: commit_csr_read_data = 32'b0;
-                                CSR_MCYCLE: commit_csr_read_data = csr_mcycle_view[31:0];
-                                CSR_MINSTRET: commit_csr_read_data = csr_minstret_view[31:0];
-                                CSR_MCYCLEH: commit_csr_read_data = csr_mcycle_view[63:32];
-                                CSR_MINSTRETH: commit_csr_read_data = csr_minstret_view[63:32];
-                                CSR_DCSR: commit_csr_read_data = csr_dcsr_view;
-                                CSR_DPC: commit_csr_read_data = csr_dpc_view;
-                                CSR_DSCRATCH0: commit_csr_read_data = csr_dscratch0_view;
-                                CSR_DSCRATCH1: commit_csr_read_data = csr_dscratch1_view;
-                                CSR_TSELECT: commit_csr_read_data = csr_tselect_view;
-                                CSR_TDATA1: commit_csr_read_data = csr_tdata1_selected_view;
-                                CSR_TDATA2: commit_csr_read_data = csr_tdata2_selected_view;
-                                CSR_TINFO: commit_csr_read_data = 32'h0000_0004;
-                                default: commit_csr_read_data = 32'b0;
-                            endcase
-                            case (commit_csr_addr)
-                                CSR_MSTATUS, CSR_MIE, CSR_MTVEC, CSR_MSCRATCH,
-                                CSR_JVT,
-                                CSR_MEPC, CSR_MCAUSE, CSR_MTVAL, CSR_MIP,
-                                CSR_MCYCLE, CSR_MINSTRET, CSR_MCYCLEH, CSR_MINSTRETH,
-                                CSR_MISA, CSR_MHARTID: commit_csr_valid = 1'b1;
-                                CSR_DCSR, CSR_DPC, CSR_DSCRATCH0, CSR_DSCRATCH1:
-                                    commit_csr_valid = debug_mode_q;
-                                CSR_TSELECT, CSR_TDATA1, CSR_TDATA2, CSR_TINFO:
-                                    commit_csr_valid = 1'b1;
-                                default: commit_csr_valid = 1'b0;
-                            endcase
+                            // Read value + legality come from m32_csr's read port
+                            // (addressed combinationally by commit_csr_addr).
+                            commit_csr_read_data = csr_read_data;
+                            commit_csr_valid = csr_read_valid;
 
                             if (!commit_csr_valid) begin
                                 commit_illegal = 1'b1;
@@ -1721,63 +1795,34 @@ module m32_core #(
                     end
 
                     7'b0010011: begin
+                        // OP-IMM: result comes from the ALU (u_alu); this block
+                        // only flags the illegal shift-immediate encodings.
                         commit_wb_en = 1'b1;
+                        commit_wb_data = alu_y;
                         case (funct3)
-                            3'b000: commit_wb_data = rs1_data + imm_i;
-                            3'b010: commit_wb_data = ($signed(rs1_data) < $signed(imm_i)) ? 32'd1 : 32'd0;
-                            3'b011: commit_wb_data = (rs1_data < imm_i) ? 32'd1 : 32'd0;
-                            3'b100: commit_wb_data = rs1_data ^ imm_i;
-                            3'b110: commit_wb_data = rs1_data | imm_i;
-                            3'b111: commit_wb_data = rs1_data & imm_i;
-                            3'b001: begin
-                                if (funct7 == 7'b0000000) begin
-                                    commit_wb_data = rs1_data << idex_instr_q[24:20];
-                                end else begin
-                                    commit_illegal = 1'b1;
-                                end
-                            end
-                            3'b101: begin
-                                if (funct7 == 7'b0000000) begin
-                                    commit_wb_data = rs1_data >> idex_instr_q[24:20];
-                                end else if (funct7 == 7'b0100000) begin
-                                    commit_wb_data = $signed(rs1_data) >>> idex_instr_q[24:20];
-                                end else begin
-                                    commit_illegal = 1'b1;
-                                end
-                            end
-                            default: commit_illegal = 1'b1;
+                            3'b001: if (funct7 != 7'b0000000) commit_illegal = 1'b1;
+                            3'b101: if ((funct7 != 7'b0000000) &&
+                                        (funct7 != 7'b0100000)) commit_illegal = 1'b1;
+                            default: begin end   // 000/010/011/100/110/111 are all legal
                         endcase
                     end
 
                     7'b0110011: begin
+                        // OP: single-cycle results (add/sub/shift/logic/compare
+                        // and the four multiplies) come from the ALU (u_alu). The
+                        // divide/remainder ops (funct7=0000001, funct3=1xx) are
+                        // multi-cycle and drive m32_divider instead.
                         commit_wb_en = 1'b1;
+                        commit_wb_data = alu_y;
                         case ({funct7, funct3})
-                            {7'b0000000, 3'b000}: commit_wb_data = rs1_data + rs2_data;
-                            {7'b0100000, 3'b000}: commit_wb_data = rs1_data - rs2_data;
-                            {7'b0000000, 3'b001}: commit_wb_data = rs1_data << rs2_data[4:0];
-                            {7'b0000000, 3'b010}: commit_wb_data = ($signed(rs1_data) < $signed(rs2_data)) ? 32'd1 : 32'd0;
-                            {7'b0000000, 3'b011}: commit_wb_data = (rs1_data < rs2_data) ? 32'd1 : 32'd0;
-                            {7'b0000000, 3'b100}: commit_wb_data = rs1_data ^ rs2_data;
-                            {7'b0000000, 3'b101}: commit_wb_data = rs1_data >> rs2_data[4:0];
-                            {7'b0100000, 3'b101}: commit_wb_data = $signed(rs1_data) >>> rs2_data[4:0];
-                            {7'b0000000, 3'b110}: commit_wb_data = rs1_data | rs2_data;
-                            {7'b0000000, 3'b111}: commit_wb_data = rs1_data & rs2_data;
-                            {7'b0000001, 3'b000}: begin
-                                mul_uu = rs1_data * rs2_data;
-                                commit_wb_data = mul_uu[31:0];
-                            end
-                            {7'b0000001, 3'b001}: begin
-                                mul_ss = $signed(rs1_data) * $signed(rs2_data);
-                                commit_wb_data = mul_ss[63:32];
-                            end
-                            {7'b0000001, 3'b010}: begin
-                                mul_su = $signed({{32{rs1_data[31]}}, rs1_data}) *
-                                         $signed({32'b0, rs2_data});
-                                commit_wb_data = mul_su[63:32];
-                            end
-                            {7'b0000001, 3'b011}: begin
-                                mul_uu = rs1_data * rs2_data;
-                                commit_wb_data = mul_uu[63:32];
+                            {7'b0000000, 3'b000}, {7'b0100000, 3'b000},
+                            {7'b0000000, 3'b001}, {7'b0000000, 3'b010},
+                            {7'b0000000, 3'b011}, {7'b0000000, 3'b100},
+                            {7'b0000000, 3'b101}, {7'b0100000, 3'b101},
+                            {7'b0000000, 3'b110}, {7'b0000000, 3'b111},
+                            {7'b0000001, 3'b000}, {7'b0000001, 3'b001},
+                            {7'b0000001, 3'b010}, {7'b0000001, 3'b011}: begin
+                                // result already driven from alu_y above
                             end
                             {7'b0000001, 3'b100}: begin
                                 if (rs2_data == 32'b0) begin
@@ -1910,13 +1955,7 @@ module m32_core #(
 
     always @(posedge clk) begin
         if (!rst_n) begin
-            if_pc_q <= RESET_VECTOR;
-            ifetch_pending_q <= 1'b0;
-            ifetch_pending_pc_q <= 32'b0;
-            if_rvc_cross_pending_q <= 1'b0;
-            if_rvc_cross_pc_q <= 32'b0;
-            if_rvc_cross_low_half_q <= 16'b0;
-            if_rvc_cross_err_q <= 1'b0;
+            // Instruction-fetch state resets inside m32_fetch (u_fetch).
             idex_valid_q <= 1'b0;
             idex_pc_q <= 32'b0;
             idex_instr_q <= 32'b0;
@@ -1951,17 +1990,6 @@ module m32_core #(
             dmem_pending_q <= 1'b0;
             debug_step_pending_q <= 1'b0;
             debug_step_arm_q <= 1'b0;
-            div_busy_q <= 1'b0;
-            div_result_valid_q <= 1'b0;
-            div_rem_op_q <= 1'b0;
-            div_quot_neg_q <= 1'b0;
-            div_rem_neg_q <= 1'b0;
-            div_count_q <= 5'b0;
-            div_dividend_shift_q <= 32'b0;
-            div_divisor_q <= 32'b0;
-            div_quotient_q <= 32'b0;
-            div_remainder_q <= 34'b0;
-            div_result_q <= 32'b0;
             zcmp_move_busy_q <= 1'b0;
             zcmp_pushpop_busy_q <= 1'b0;
             zcmt_busy_q <= 1'b0;
@@ -1989,36 +2017,10 @@ module m32_core #(
             retire_mem_wstrb <= 4'b0000;
             retire_trap <= 1'b0;
             retire_trap_cause <= 32'b0;
-            csr_mstatus_q <= 32'h0000_1800;
-            csr_mie_q <= 32'b0;
-            csr_mtvec_q <= RESET_VECTOR;
-            csr_jvt_q <= 32'b0;
-            csr_mscratch_q <= 32'b0;
-            csr_mepc_q <= 32'b0;
-            csr_mcause_q <= 32'b0;
-            csr_mtval_q <= 32'b0;
-            csr_mip_q <= 32'b0;
-            csr_mcycle_q <= 64'b0;
-            csr_minstret_q <= 64'b0;
-            csr_dcsr_q <= 32'h4000_0003;
-            csr_dpc_q <= 32'b0;
-            csr_dscratch0_q <= 32'b0;
-            csr_dscratch1_q <= 32'b0;
-            csr_tselect_q <= 32'b0;
-            csr_tdata1_q <= 32'h2000_0040;
-            csr_tdata2_q <= 32'b0;
-            csr_tdata1b_q <= 32'h2000_0040;
-            csr_tdata2b_q <= 32'b0;
+            // CSR reset state lives in m32_csr; register file resets in
+            // m32_regfile; only debug_mode_q stays here.
             debug_mode_q <= 1'b0;
-            for (i = 0; i < 32; i = i + 1) begin
-                regs[i] <= 32'b0;
-            end
-            for (bi = 0; bi < BTB_ENTRIES; bi = bi + 1) begin
-                btb_valid[bi] <= 1'b0;
-            end
         end else if (!trap) begin
-            csr_mcycle_q <= csr_mcycle_q + 64'd1;
-
             retire_valid <= wb_commit_valid && !wb_interrupt_q;
             retire_pc <= wb_pc_q;
             retire_instr <= wb_instr_q;
@@ -2037,189 +2039,82 @@ module m32_core #(
             retire_trap_cause <= (wb_commit_valid && wb_trap_q && !wb_interrupt_q) ?
                                  wb_trap_cause_q : 32'b0;
 
-            if (!debug_mode_q && debug_step_pending_q && wb_commit_valid && !wb_interrupt_q &&
-                !dmem_pending_q && !wb_local_mem_pending_q && !div_busy_q &&
-                !zcmp_move_busy_q && !zcmp_pushpop_busy_q &&
-                !zcmt_busy_q) begin
-                csr_dpc_q <= wb_trap_q ?
-                             (TRAP_TO_HANDLER ? trap_vector_target : wb_pc_q) :
-                             if_pc_q;
-                csr_dcsr_q[8:6] <= 3'd4;
-                csr_dcsr_q[1:0] <= 2'b11;
+            if (dbg_enter_step) begin
+                // dpc/dcsr are written by m32_csr via the dbg_entry_* event.
                 debug_mode_q <= 1'b1;
                 debug_step_pending_q <= 1'b0;
                 debug_step_arm_q <= 1'b0;
-                if_pc_q <= DEBUG_ROM_ENTRY;
                 idex_valid_q <= 1'b0;
                 wb_valid_q <= 1'b0;
-                ifetch_pending_q <= 1'b0;
-                if_rvc_cross_pending_q <= 1'b0;
                 dmem_pending_q <= 1'b0;
-                div_busy_q <= 1'b0;
-                div_result_valid_q <= 1'b0;
                 zcmp_move_busy_q <= 1'b0;
                 zcmp_pushpop_busy_q <= 1'b0;
                 zcmt_busy_q <= 1'b0;
                 wb_zcmp_first_q <= 1'b0;
                 wb_minstret_skip_q <= 1'b0;
-            end else if (!debug_mode_q && debug_ebreak_match && !dmem_pending_q &&
-                         !(wb_valid_q && wb_local_mem_pending_q && !dmem_resp_valid) && !div_busy_q &&
-                         !zcmp_move_busy_q && !zcmp_pushpop_busy_q && !zcmt_busy_q) begin
-                csr_dpc_q <= idex_pc_q;
-                csr_dcsr_q[8:6] <= 3'd3;
-                csr_dcsr_q[1:0] <= 2'b11;
+            end else if (dbg_enter_ebreak) begin
                 debug_mode_q <= 1'b1;
                 debug_step_pending_q <= 1'b0;
                 debug_step_arm_q <= 1'b0;
-                if_pc_q <= DEBUG_ROM_ENTRY;
                 idex_valid_q <= 1'b0;
                 wb_valid_q <= 1'b0;
-                ifetch_pending_q <= 1'b0;
-                if_rvc_cross_pending_q <= 1'b0;
                 dmem_pending_q <= 1'b0;
-                div_busy_q <= 1'b0;
-                div_result_valid_q <= 1'b0;
                 zcmp_move_busy_q <= 1'b0;
                 zcmp_pushpop_busy_q <= 1'b0;
                 zcmt_busy_q <= 1'b0;
                 wb_zcmp_first_q <= 1'b0;
                 wb_minstret_skip_q <= 1'b0;
-            end else if (!debug_mode_q && debug_execute_trigger_match && !dmem_pending_q &&
-                         !(wb_valid_q && wb_local_mem_pending_q && !dmem_resp_valid) && !div_busy_q &&
-                         !zcmp_move_busy_q && !zcmp_pushpop_busy_q && !zcmt_busy_q) begin
-                csr_dpc_q <= idex_pc_q;
-                csr_dcsr_q[8:6] <= 3'd2;
-                csr_dcsr_q[1:0] <= 2'b11;
+            end else if (dbg_enter_trigger) begin
                 debug_mode_q <= 1'b1;
                 debug_step_pending_q <= 1'b0;
                 debug_step_arm_q <= 1'b0;
-                if_pc_q <= DEBUG_ROM_ENTRY;
                 idex_valid_q <= 1'b0;
                 wb_valid_q <= 1'b0;
-                ifetch_pending_q <= 1'b0;
-                if_rvc_cross_pending_q <= 1'b0;
                 dmem_pending_q <= 1'b0;
-                div_busy_q <= 1'b0;
-                div_result_valid_q <= 1'b0;
                 zcmp_move_busy_q <= 1'b0;
                 zcmp_pushpop_busy_q <= 1'b0;
                 zcmt_busy_q <= 1'b0;
                 wb_zcmp_first_q <= 1'b0;
                 wb_minstret_skip_q <= 1'b0;
-            end else if (!debug_mode_q && debug_req && debug_halt_idle) begin
-                csr_dpc_q <= idex_valid_q ? idex_pc_q :
-                             (ifetch_pending_q ? ifetch_pending_pc_q : if_pc_q);
-                csr_dcsr_q[8:6] <= 3'd1;
-                csr_dcsr_q[1:0] <= 2'b11;
+            end else if (dbg_enter_haltreq) begin
                 debug_mode_q <= 1'b1;
                 debug_step_pending_q <= 1'b0;
                 debug_step_arm_q <= 1'b0;
-                if_pc_q <= DEBUG_ROM_ENTRY;
                 idex_valid_q <= 1'b0;
                 wb_valid_q <= 1'b0;
-                ifetch_pending_q <= 1'b0;
-                if_rvc_cross_pending_q <= 1'b0;
                 dmem_pending_q <= 1'b0;
-                div_busy_q <= 1'b0;
-                div_result_valid_q <= 1'b0;
                 zcmp_move_busy_q <= 1'b0;
                 zcmp_pushpop_busy_q <= 1'b0;
                 zcmt_busy_q <= 1'b0;
                 wb_zcmp_first_q <= 1'b0;
                 wb_minstret_skip_q <= 1'b0;
-            end else if (wb_commit_valid && wb_trap_q && debug_mode_q &&
-                         (wb_trap_cause_q == CAUSE_BREAKPOINT)) begin
+            end else if (dbg_bp_in_debug) begin
                 idex_valid_q <= 1'b0;
                 wb_valid_q <= 1'b0;
-                ifetch_pending_q <= 1'b0;
-                if_rvc_cross_pending_q <= 1'b0;
                 dmem_pending_q <= 1'b0;
-                div_busy_q <= 1'b0;
-                div_result_valid_q <= 1'b0;
                 zcmp_move_busy_q <= 1'b0;
                 zcmp_pushpop_busy_q <= 1'b0;
                 zcmt_busy_q <= 1'b0;
                 wb_zcmp_first_q <= 1'b0;
                 wb_minstret_skip_q <= 1'b0;
-                if_pc_q <= DEBUG_ROM_ENTRY;
-            end else if (wb_commit_valid && wb_trap_q) begin
+            end else if (trap_enter) begin
                 trap <= !TRAP_TO_HANDLER;
                 trap_pc <= wb_pc_q;
                 trap_instr <= wb_interrupt_q ? 32'b0 : wb_instr_q;
                 trap_cause <= wb_trap_cause_q;
-                csr_mepc_q <= wb_pc_q;
-                csr_mcause_q <= wb_trap_cause_q;
-                csr_mtval_q <= wb_trap_value_q;
-                csr_mstatus_q <= {csr_mstatus_q[31:13], 2'b11, csr_mstatus_q[10:8],
-                                  csr_mstatus_q[3], csr_mstatus_q[6:4],
-                                  1'b0, csr_mstatus_q[2:0]};
+                // mepc/mcause/mtval/mstatus updated by m32_csr via trap_enter.
                 idex_valid_q <= 1'b0;
                 wb_valid_q <= 1'b0;
-                ifetch_pending_q <= 1'b0;
-                if_rvc_cross_pending_q <= 1'b0;
                 dmem_pending_q <= 1'b0;
-                div_busy_q <= 1'b0;
-                div_result_valid_q <= 1'b0;
                 zcmp_move_busy_q <= 1'b0;
                 zcmp_pushpop_busy_q <= 1'b0;
                 zcmt_busy_q <= 1'b0;
                 wb_zcmp_first_q <= 1'b0;
                 wb_minstret_skip_q <= 1'b0;
-                if_pc_q <= TRAP_TO_HANDLER ? trap_vector_target : wb_pc_q;
             end else begin
-                if (wb_commit_valid && !wb_trap_q) begin
-                    if (!wb_zcmp_first_q && !wb_minstret_skip_q) begin
-                        csr_minstret_q <= csr_minstret_q + 64'd1;
-                    end
-                    if (wb_wb_en_q && (wb_wb_rd_q != 5'd0)) begin
-                        regs[wb_wb_rd_q] <= wb_effective_data;
-                    end
-                    if (wb_csr_write_en_q) begin
-                        case (wb_csr_addr_q)
-                            CSR_MSTATUS: csr_mstatus_q <= wb_csr_write_data_q;
-                            CSR_MIE: csr_mie_q <= wb_csr_write_data_q;
-                            CSR_MTVEC: csr_mtvec_q <= {wb_csr_write_data_q[31:2], 1'b0,
-                                                      wb_csr_write_data_q[0]};
-                            CSR_JVT: csr_jvt_q <= wb_csr_write_data_q;
-                            CSR_MSCRATCH: csr_mscratch_q <= wb_csr_write_data_q;
-                            CSR_MEPC: csr_mepc_q <= {wb_csr_write_data_q[31:1], 1'b0};
-                            CSR_MCAUSE: csr_mcause_q <= wb_csr_write_data_q;
-                            CSR_MTVAL: csr_mtval_q <= wb_csr_write_data_q;
-                            CSR_MIP: csr_mip_q <= wb_csr_write_data_q;
-                            CSR_MCYCLE: csr_mcycle_q[31:0] <= wb_csr_write_data_q;
-                            CSR_MCYCLEH: csr_mcycle_q[63:32] <= wb_csr_write_data_q;
-                            CSR_MINSTRET: csr_minstret_q[31:0] <= wb_csr_write_data_q;
-                            CSR_MINSTRETH: csr_minstret_q[63:32] <= wb_csr_write_data_q;
-                            CSR_DCSR: csr_dcsr_q <= {4'd4, wb_csr_write_data_q[27:0]};
-                            CSR_DPC: csr_dpc_q <= {wb_csr_write_data_q[31:1], 1'b0};
-                            CSR_DSCRATCH0: csr_dscratch0_q <= wb_csr_write_data_q;
-                            CSR_DSCRATCH1: csr_dscratch1_q <= wb_csr_write_data_q;
-                            CSR_TSELECT: csr_tselect_q <= {31'b0, wb_csr_write_data_q[0]};
-                            CSR_TDATA1: begin
-                                if (csr_tselect_q[0]) begin
-                                    csr_tdata1b_q <= trigger_mcontrol_warl(wb_csr_write_data_q);
-                                end else begin
-                                    csr_tdata1_q <= trigger_mcontrol_warl(wb_csr_write_data_q);
-                                end
-                            end
-                            CSR_TDATA2: begin
-                                if (csr_tselect_q[0]) begin
-                                    csr_tdata2b_q <= {wb_csr_write_data_q[31:1], 1'b0};
-                                end else begin
-                                    csr_tdata2_q <= {wb_csr_write_data_q[31:1], 1'b0};
-                                end
-                            end
-                            default: begin
-                            end
-                        endcase
-                    end
-                end
-
-                if (ex_complete && commit_mret) begin
-                    csr_mstatus_q <= {csr_mstatus_view[31:13], 2'b00, csr_mstatus_view[10:8],
-                                      1'b1, csr_mstatus_view[6:4],
-                                      csr_mstatus_view[7], csr_mstatus_view[2:0]};
-                end
+                // GPR writeback happens in m32_regfile (u_regfile), driven by
+                // regfile_we below. minstret, the WB CSR-write case, and the mret
+                // mstatus update live in m32_csr (minstret_en/wb_csr_write/mret_en).
 
                 if (ex_complete && commit_dret) begin
                     debug_mode_q <= 1'b0;
@@ -2324,67 +2219,30 @@ module m32_core #(
                     debug_step_arm_q <= 1'b0;
                 end
 
-                if (ex_complete && commit_bp_valid) begin
-                    if (commit_bp_taken) begin
-                        btb_valid[upd_index] <= 1'b1;
-                        btb_tag[upd_index] <= upd_tag;
-                        btb_target[upd_index] <= commit_next_pc;
-                        if (!commit_bp_cond) begin
-                            btb_counter[upd_index] <= 2'd3;
-                        end else if (upd_hit) begin
-                            btb_counter[upd_index] <= (upd_ctr == 2'd3) ? 2'd3 : upd_ctr + 2'd1;
-                        end else begin
-                            btb_counter[upd_index] <= 2'd2;
-                        end
-                    end else if (upd_hit) begin
-                        btb_counter[upd_index] <= (upd_ctr == 2'd0) ? 2'd0 : upd_ctr - 2'd1;
-                    end
-                end
+                // BTB/BHT update happens inside m32_branch_predict (u_bpred),
+                // driven by bpred_update_en wired at instantiation.
 
+                // ID stage: latch the fetch packet from m32_fetch into ID/EX.
+                // (u_fetch owns the PC / pending / RVC-cross state and reacts to
+                // the same redirect and flush signals on its own side.)
                 if (ex_redirect_or_trap) begin
-                    if_pc_q <= ex_trap ? idex_pc_q : commit_next_pc;
-                    ifetch_pending_q <= 1'b0;
-                    if_rvc_cross_pending_q <= 1'b0;
                     idex_valid_q <= 1'b0;
-                end else begin
-                    if (imem_request_fire && !imem_response_fire) begin
-                        ifetch_pending_q <= 1'b1;
-                        ifetch_pending_pc_q <= if_pc_q;
+                end else if (fetch_response_fire) begin
+                    // A cross-word low half (instr_valid=0) clears ID/EX; a
+                    // complete instruction captures into it.
+                    idex_valid_q <= fetch_instr_valid;
+                    if (fetch_instr_valid) begin
+                        idex_pc_q <= fetch_instr_pc;
+                        idex_instr_q <= fetch_instr_word;
+                        idex_instr_half_q <= fetch_instr_half;
+                        idex_compressed_q <= fetch_instr_compressed;
+                        idex_pc_step_q <= fetch_instr_step;
+                        idex_instr_err_q <= fetch_instr_err;
+                        idex_pred_taken_q <= fetch_pred_taken;
+                        idex_pred_target_q <= fetch_pred_target;
                     end
-
-                    if (imem_response_fire) begin
-                        ifetch_pending_q <= 1'b0;
-                        if (ifetch_pending_q) begin
-                            ifetch_pending_q <= 1'b0;
-                        end
-                        if (fetch_rvc_cross_start) begin
-                            idex_valid_q <= 1'b0;
-                            if_rvc_cross_pending_q <= 1'b1;
-                            if_rvc_cross_pc_q <= fetch_resp_pc;
-                            if_rvc_cross_low_half_q <= imem_rdata[31:16];
-                            if_rvc_cross_err_q <= imem_resp_err;
-                            if_pc_q <= fetch_resp_pc + 32'd2;
-                        end else begin
-                            idex_valid_q <= 1'b1;
-                            idex_pc_q <= if_rvc_cross_pending_q ? if_rvc_cross_pc_q : fetch_resp_pc;
-                            idex_instr_q <= fetch_instr_word;
-                            idex_instr_half_q <= fetch_instr_half;
-                            idex_compressed_q <= fetch_instr_compressed;
-                            idex_pc_step_q <= if_rvc_cross_pending_q ? 32'd4 : fetch_pc_step;
-                            idex_instr_err_q <= fetch_instr_err;
-                            idex_pred_taken_q <= fetch_pred_taken;
-                            idex_pred_target_q <= fetch_pred_target;
-                            if_rvc_cross_pending_q <= 1'b0;
-                            if (fetch_pred_taken) begin
-                                if_pc_q <= fetch_pred_target;
-                            end else begin
-                                if_pc_q <= (if_rvc_cross_pending_q ? if_rvc_cross_pc_q : fetch_resp_pc) +
-                                           (if_rvc_cross_pending_q ? 32'd4 : fetch_pc_step);
-                            end
-                        end
-                    end else if (ex_complete) begin
-                        idex_valid_q <= 1'b0;
-                    end
+                end else if (ex_complete) begin
+                    idex_valid_q <= 1'b0;
                 end
 
                 if ((commit_mem_is_load || commit_mem_is_store) && dmem_request_fire &&
@@ -2394,35 +2252,10 @@ module m32_core #(
                     dmem_pending_q <= 1'b0;
                 end
 
-                if (ex_complete) begin
-                    div_result_valid_q <= 1'b0;
-                end else if (div_busy_q) begin
-                    div_remainder_q <= div_step_remainder_next;
-                    div_quotient_q <= div_step_quotient_next;
-                    div_dividend_shift_q <= {div_dividend_shift_q[29:0], 2'b00};
-                    if (div_count_q == 5'd15) begin
-                        div_busy_q <= 1'b0;
-                        div_result_valid_q <= 1'b1;
-                        div_count_q <= 5'b0;
-                        div_result_q <= div_step_signed_result;
-                    end else begin
-                        div_count_q <= div_count_q + 5'd1;
-                    end
-                end else if (commit_div_start) begin
-                    div_busy_q <= 1'b1;
-                    div_result_valid_q <= 1'b0;
-                    div_rem_op_q <= commit_div_rem_op;
-                    div_quot_neg_q <= commit_div_quot_neg;
-                    div_rem_neg_q <= commit_div_rem_neg;
-                    div_count_q <= 5'b0;
-                    div_dividend_shift_q <= commit_div_lhs_abs;
-                    div_divisor_q <= commit_div_rhs_abs;
-                    div_quotient_q <= 32'b0;
-                    div_remainder_q <= 34'b0;
-                end
+                // The RV32M divide/remainder state machine now lives in
+                // m32_divider (u_divider); it advances from commit_div_start and
+                // ex_complete/pipeline_flush wired at instantiation.
             end
-
-            regs[0] <= 32'b0;
 
         end else begin
             retire_valid <= 1'b0;

@@ -1,5 +1,5 @@
 #define UART_TXDATA 0x10000000
-#define SIM_MAGIC   0x80040ff0
+#define SIM_MAGIC   0x10001010
 
 .section .text
 .globl _start

@@ -3,6 +3,12 @@
 module m32_axi_bram #(
     parameter MEM_WORDS = 65536,
     parameter MEM_ADDR_MSB = 17,
+    // Extra read-response latency (0 = default 1-cycle registered read). Set to
+    // 1 to model an additional read pipeline register (2-cycle read) for the
+    // 256 KiB BRAM, breaking the long BRAM-read critical path at the cost of one
+    // cycle per BRAM read. Single-outstanding is kept (the core issues one
+    // request at a time), so it adds one cycle per BRAM fetch/load.
+    parameter EXTRA_READ_LATENCY = 0,
     parameter [1023:0] INIT_FILE = 0
 ) (
     input  wire        clk,
@@ -37,6 +43,8 @@ module m32_axi_bram #(
     reg        w_hold_valid;
     reg [31:0] w_hold_data;
     reg [3:0]  w_hold_strb;
+    reg        rd_mid_valid;   // read pipeline stage (EXTRA_READ_LATENCY>0)
+    reg [31:0] rd_mid_data;
 
     wire write_can_accept = !s_axi_bvalid || s_axi_bready;
     wire aw_accept = s_axi_awvalid && s_axi_awready;
@@ -61,7 +69,9 @@ module m32_axi_bram #(
 
     assign s_axi_awready = write_can_accept && !aw_hold_valid;
     assign s_axi_wready = write_can_accept && !w_hold_valid;
-    assign s_axi_arready = !s_axi_rvalid || s_axi_rready;
+    assign s_axi_arready = (EXTRA_READ_LATENCY == 0)
+                         ? (!s_axi_rvalid || s_axi_rready)
+                         : (!rd_mid_valid && (!s_axi_rvalid || s_axi_rready));
 
     always @(posedge clk) begin
         if (!rst_n) begin
@@ -75,6 +85,8 @@ module m32_axi_bram #(
             s_axi_rdata <= 32'b0;
             s_axi_rresp <= AXI_RESP_OKAY;
             s_axi_rvalid <= 1'b0;
+            rd_mid_valid <= 1'b0;
+            rd_mid_data <= 32'b0;
         end else begin
             if (s_axi_bvalid && s_axi_bready) begin
                 s_axi_bvalid <= 1'b0;
@@ -105,10 +117,25 @@ module m32_axi_bram #(
                 s_axi_bvalid <= 1'b1;
             end
 
-            if (read_accept) begin
-                s_axi_rdata <= mem[read_addr[MEM_ADDR_MSB:2]];
-                s_axi_rresp <= AXI_RESP_OKAY;
-                s_axi_rvalid <= 1'b1;
+            if (EXTRA_READ_LATENCY == 0) begin
+                if (read_accept) begin
+                    s_axi_rdata <= mem[read_addr[MEM_ADDR_MSB:2]];
+                    s_axi_rresp <= AXI_RESP_OKAY;
+                    s_axi_rvalid <= 1'b1;
+                end
+            end else begin
+                // stage 2: pipeline register -> AXI R channel
+                if (rd_mid_valid && (!s_axi_rvalid || s_axi_rready)) begin
+                    s_axi_rdata <= rd_mid_data;
+                    s_axi_rresp <= AXI_RESP_OKAY;
+                    s_axi_rvalid <= 1'b1;
+                    rd_mid_valid <= 1'b0;
+                end
+                // stage 1: memory read -> pipeline register
+                if (read_accept) begin
+                    rd_mid_data <= mem[read_addr[MEM_ADDR_MSB:2]];
+                    rd_mid_valid <= 1'b1;
+                end
             end
         end
     end

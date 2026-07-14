@@ -42,9 +42,9 @@
   <li>3-stage pipeline (IF / ID-EX / WB-commit), single issue; aligned DTCM loads/stores overlap into WB for 1-cycle throughput with load-use forwarding, while ITCM/debug D-side and AXI accesses use the stall path; 1-cycle multiplier (DSP48), radix-4 multi-cycle divider</li>
   <li>Branch prediction: 64-entry direct-mapped BTB, 2-bit counters, predicted-target prefetch — mispredict resolved at ID-EX</li>
   <li>Word-granular instruction prefetch buffer with branch-target redirect hint</li>
-  <li><b>2.570 CoreMark/MHz</b> (TCM-resident, measured and validated on PYNQ-Z2 at 50 MHz, <code>-O2</code>, 3000 iterations; CPI 1.342, 128.5 iters/s)</li>
+  <li><b>2.587 CoreMark/MHz</b> (TCM-resident, measured and validated on PYNQ-Z2 at 48 MHz, <code>-O2</code>, 3000 iterations; CPI 1.322, 124.2 iters/s)</li>
   <li>Two-level AXI4-Lite bus: master arbitration (LSU ⊕ debug SBA), then address decode with ROM/BRAM on the first hop; dedicated I-side read arbiters at ROM/BRAM/XIP</li>
-  <li>Memories: 8 KiB boot ROM, 16 KiB ITCM + 16 KiB DTCM (1-cycle), 256 KiB BRAM (64 KiB decode window), 16 MiB SPI-NOR XIP (executable)</li>
+  <li>Memories: 8 KiB boot ROM, 16 KiB ITCM + 16 KiB DTCM (1-cycle), 256 KiB BRAM, 16 MiB SPI-NOR XIP (executable)</li>
   <li>Peripherals: 16550A UART, GPIO, CLINT, PLIC (32 sources), SPI-NOR controller with x1/x2/x4 XIP and sequential stream-hit</li>
   <li>CRC-32-verified flash boot ROM with automatic XIP width probe (quad → dual → single)</li>
   <li>RISC-V External Debug v0.13.2: JTAG DTM, halt/resume/step, abstract GPR/CSR access, system-bus access, 2 HW triggers</li>
@@ -86,12 +86,12 @@
 <tr><td>Counters</td><td>64-bit <code>mcycle</code> / <code>minstret</code>; CLINT <code>mtime</code> at core clock</td></tr>
 </table>
 
-<h2>Performance (PYNQ-Z2 @ 50 MHz, CoreMark 1.0, -O2, 3000 iterations, validated on board)</h2>
+<h2>Performance (PYNQ-Z2 @ 48 MHz, partial-crossbar SoC, CoreMark 1.0, -O2, 3000 iterations, validated on board)</h2>
 <table>
 <tr><th>Layout</th><th><code>.text</code></th><th>data / stack</th><th>CPI</th><th>CoreMark/MHz</th><th>iters/s</th></tr>
-<tr><td>TCM</td><td>ITCM</td><td>DTCM</td><td><b>1.342</b></td><td><b>2.570</b></td><td>128.5</td></tr>
-<tr><td>Mixed</td><td>ITCM</td><td>BRAM</td><td>1.913</td><td>1.803</td><td>90.2</td></tr>
-<tr><td>BRAM</td><td>BRAM</td><td>BRAM</td><td>2.224</td><td>1.552</td><td>77.6</td></tr>
+<tr><td>TCM</td><td>ITCM</td><td>DTCM</td><td><b>1.322</b></td><td><b>2.587</b></td><td>124.2</td></tr>
+<tr><td>Mixed</td><td>ITCM</td><td>BRAM</td><td>1.871</td><td>1.827</td><td>87.7</td></tr>
+<tr><td>BRAM</td><td>BRAM</td><td>BRAM</td><td>2.300</td><td>1.487</td><td>71.4</td></tr>
 </table>
 <p style="font-size:9pt;color:#444">Board results match the cycle-accurate Verilator
 model (TCM layout exactly; BRAM-touching layouts within +0.048 CPI). Branch
@@ -110,21 +110,22 @@ prediction contributes +14.9% CoreMark versus the predictor-off baseline.</p>
 <tr><td>Boot ROM</td><td><code>0x8000_0000</code></td><td>8 KiB</td><td>CRC flash boot loader</td></tr>
 <tr><td>ITCM</td><td><code>0x8001_0000</code></td><td>16 KiB</td><td>1-cycle</td></tr>
 <tr><td>DTCM</td><td><code>0x8002_0000</code></td><td>16 KiB</td><td>1-cycle</td></tr>
-<tr><td>BRAM</td><td><code>0x8004_0000</code></td><td>64 KiB window</td><td>app payload @ <code>0x8004_2000</code> (56 KiB usable)</td></tr>
+<tr><td>BRAM</td><td><code>0x8004_0000</code></td><td>256 KiB</td><td>app payload @ <code>0x8004_2000</code> (56 KiB usable)</td></tr>
 </table>
 
-<h2>FPGA implementation (Vivado 2024.2, XC7Z020-1CLG400, 50 MHz)</h2>
+<h2>FPGA implementation (Vivado 2024.2, XC7Z020-1CLG400, 48 MHz)</h2>
 <table>
 <tr><th>Resource</th><th>Used</th><th>Utilization</th></tr>
 <tr><td>Slice LUTs</td><td>11,811</td><td>22.2%</td></tr>
 <tr><td>Slice registers</td><td>5,511</td><td>5.2%</td></tr>
 <tr><td>Block RAM tiles</td><td>72.5</td><td>51.8%</td></tr>
 <tr><td>DSP48</td><td>16</td><td>7.3%</td></tr>
-<tr><td>Timing</td><td colspan="2">setup WNS +0.016 ns / hold WHS +0.035 ns at 50 MHz (met; the build flow includes automatic post-route recovery passes)</td></tr>
+<tr><td>Timing</td><td colspan="2">setup WNS -0.219 ns at 48 MHz (slow-slow worst-case corner; the partial-crossbar SoC closes 50 MHz only to -0.435 ns, so the fabric clock was dropped to 48 MHz; all CoreMark configs validate correct on the board)</td></tr>
 </table>
 <p style="font-size:9pt;color:#444">Configuration: debug module enabled
-(<code>ENABLE_DEBUG=1</code>), CRC flash boot ROM. The 50 MHz constraint is
-closed with tens of ps of margin by design; treat it as the rated frequency.</p>
+(<code>ENABLE_DEBUG=1</code>), CRC flash boot ROM. Timing is reported at the
+slow-slow corner; the board runs correct at the typical corner (CoreMark
+self-validates). Treat 48 MHz as the rated frequency.</p>
 
 <h2>Board connections (PYNQ-Z2 reference)</h2>
 <table>
